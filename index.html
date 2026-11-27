@@ -577,12 +577,12 @@ const SWING={
  punch:{c:[.3,.3],y:[.55,1.25],v:[1,.05,.25],r:[.2,-1,.12],L:.4,a0:-1.8,b0:-.5,a1:1.3,b1:.4,Td:.28,fo:0},
  flick:{c:[.35,.1],y:[.15,.95],v:[.5,.05,-.87],r:[.12,-1,.04],L:.42,a0:-1.6,b0:-.45,a1:1.6,b1:.7,Td:.28,fo:0},
  glance:{c:[.22,.12],y:[.3,1.2],v:[.6,-.1,-.8],r:[.1,-1,.05],L:.4,a0:-.9,b0:-.25,a1:.45,b1:.2,Td:.3,fo:.35},
- pull:{c:[.4,.32],y:[.8,1.45],v:[-.15,-.45,-1],r:[.55,-.22,.6],L:.42,a0:-1.7,b0:-1.0,a1:2.2,b1:.6,Td:.26,fo:0},
- fallpull:{c:[.4,.32],y:[.8,1.45],v:[-.15,-.45,-1],r:[.55,-.22,.6],L:.42,a0:-1.7,b0:-1.0,a1:2.2,b1:.6,Td:.26,fo:0},
- hook:{c:[.32,.3],y:[1.15,1.75],v:[-.3,-.25,-1],r:[.6,-.1,.55],L:.42,a0:-1.7,b0:-1.0,a1:2.3,b1:.6,Td:.25,fo:0},
- cut:{c:[.25,.5],y:[.65,1.3],v:[0,-.25,1],r:[.5,-.6,.25],L:.42,a0:-1.9,b0:-.5,a1:1.4,b1:.4,Td:.26,fo:0},
- backaway:{c:[.25,.5],y:[.65,1.3],v:[0,-.25,1],r:[.5,-.6,.25],L:.42,a0:-1.9,b0:-.5,a1:1.4,b1:.4,Td:.26,fo:0},
- lcut:{c:[.1,.48],y:[.6,1.3],v:[-.5,-.2,.85],r:[.45,-.65,.25],L:.42,a0:-1.5,b0:-.4,a1:1.0,b1:.3,Td:.28,fo:0},
+ pull:{c:[.4,.32],y:[.8,1.45],v:[.55,-.6,-1],r:[.55,-.22,.6],L:.42,a0:-1.7,b0:-1.0,a1:2.2,b1:.6,Td:.26,fo:0},
+ fallpull:{c:[.4,.32],y:[.8,1.45],v:[.55,-.6,-1],r:[.55,-.22,.6],L:.42,a0:-1.7,b0:-1.0,a1:2.2,b1:.6,Td:.26,fo:0},
+ hook:{c:[.32,.3],y:[1.15,1.75],v:[.45,-.15,-1],r:[.6,-.1,.55],L:.42,a0:-1.7,b0:-1.0,a1:2.3,b1:.6,Td:.25,fo:0},
+ cut:{c:[.25,.5],y:[.65,1.1],v:[.5,-.3,1],r:[.5,-.6,.25],L:.42,a0:-1.9,b0:-.5,a1:1.4,b1:.4,Td:.26,fo:0},
+ backaway:{c:[.25,.5],y:[.65,1.3],v:[.5,-.3,1],r:[.5,-.6,.25],L:.42,a0:-1.9,b0:-.5,a1:1.4,b1:.4,Td:.26,fo:0},
+ lcut:{c:[.1,.48],y:[.6,1.3],v:[.3,-.3,1],r:[.45,-.65,.25],L:.42,a0:-1.5,b0:-.4,a1:1.0,b1:.3,Td:.28,fo:0},
  defF:{c:[.36,.22],y:[.08,.85],v:[1,0,.05],r:[.35,-1,.05],L:.4,a0:-1.3,b0:-.9,a1:.15,b1:0,Td:.38,fo:0},
  defB:{c:[.24,.25],y:[.45,1.2],v:[1,0,.05],r:[.35,-1,.05],L:.38,a0:-1.2,b0:-.8,a1:.12,b1:0,Td:.38,fo:0},
  dig:{c:[.36,.2],y:[.04,.4],v:[1,0,.05],r:[.4,-1,.05],L:.4,a0:-1.3,b0:-.9,a1:.1,b1:0,Td:.38,fo:0},
@@ -986,10 +986,17 @@ function contactFix(pl,t,out){if(!pl.hit||!Number.isFinite(pl.tC))return;const u
 // r: lever direction (pivot -> sweet spot) at contact; L: pivot -> hands; a0/b0: arm/wrist angle at the top;
 // a1/b1: at the end of the follow-through; Td: downswing time (s); fo: face turn about the blade (rad).
 const SWING_ON={on:true};
-function swingArc(pl,t,out){if(!SWING_ON.on||!pl.shot||pl.ms||pl.scene)return;const S=SWING[pl.shot];if(!S||!Number.isFinite(pl.tC))return;
+function swingArc(pl,t,out){if(!SWING_ON.on||!pl.shot||pl.ms||pl.scene)return;const S0=SWING[pl.shot];if(!S0||!Number.isFinite(pl.tC))return;
+ // per-ball variety (render-only random, made once per ball): backlift height, wrist cock, follow-through length
+ const mv=pl._mv||{},S=pl._swS&&pl._swK===pl.shot?pl._swS:(pl._swK=pl.shot,pl._swS=Object.assign({},S0,{a0:S0.a0*(1+(mv.prepLift||0)*.4),b0:S0.b0+(mv.prepYaw||0)*.6,a1:S0.a1*(1+(mv.fx||0)*1.2),b1:S0.b1+(mv.face||0)*.4}));
  const u=t-pl.tC,w=sm((u+.78)/.3);if(w<=0)return;
- const hB=Number.isFinite(pl.hB)?pl.hB:(S.y[0]+S.y[1])/2,P0=[out[0]+S.c[0],clamp(hB,S.y[0],S.y[1]),out[2]+S.c[1]];
- const G=swingGeo(S,P0,u);if(w>=.999){setBatPose(out,G.g,G.d,G.f);return}
+ const hB=Number.isFinite(pl.hB)?pl.hB:(S.y[0]+S.y[1])/2,pb=pl.pb;
+ // physics batting (ev.pb): the swing is aimed at the ball + the batter's aim error, and runs with his timing error;
+ // the ball reaches the contact plane at tC + tau, so at t = tC the bat is at swing time tau + t (engine values).
+ const vx=(mv.fx||0)*.5,vz=(mv.fz||0)*.5;
+ const P0=pb?[out[0]+S.c[0]+vx,clamp(hB+(pb.P0[1]-pb.hA),.03,2),out[2]+S.c[1]+vz]:[out[0]+S.c[0]+vx,clamp(hB,S.y[0],S.y[1]),out[2]+S.c[1]+vz];
+ const ua=pb?u+(pb.tau||0)+(pb.t||0):u;if(Math.abs(t-pl.tC)<1e-6)pl._P0=P0;
+ const G=swingGeo(S,P0,ua);if(w>=.999){setBatPose(out,G.g,G.d,G.f);return}
  const K=batVecs(out),L3=(a,b)=>[a[0]+(b[0]-a[0])*w,a[1]+(b[1]-a[1])*w,a[2]+(b[2]-a[2])*w];
  const d=SWV.n(L3(K.d,G.d));let f=L3(K.f,G.f);const k=SWV.d(f,d);f=SWV.n([f[0]-d[0]*k,f[1]-d[1]*k,f[2]-d[2]*k]);
  setBatPose(out,L3(K.g,G.g),d,f)}
@@ -1036,8 +1043,8 @@ function strikerPoseAt(pl,t,out){
  out[23]-=((sg.backlift-1.0)*.65+(mv.prepLift||0))*prepW;out[22]+=((sg.backliftYaw||0)+(mv.prepYaw||0))*prepW;out[20]+=(sg.backlift-1.0)*.14*prepW;
  // Continuous Layer 1 + Layer 3 shot steering across contact & follow-through
  const wc=sm((u+.45)/.28)*(1-sm((u-.65)/.4)),holdEnd=.62+mv.hold,wf=sm((u+.02)/.22)*(1-sm((u-holdEnd)/.42));
- if(/[FY]/.test(len)){out[11]+=(.26+mv.fx*.7)*wc;out[13]+=mv.fz*.6*wc;out[0]+=.11*wc;out[1]-=.06*wc;out[4]+=.10*wc}
- else if(/[BS]/.test(len)){out[15]-=(.24+mv.fx*.7)*wc;out[17]+=mv.fz*.6*wc;out[0]-=.11*wc;out[1]+=.05*wc;out[4]-=.06*wc}
+ if(/[FY]/.test(len)){out[11]+=(.06+mv.fx*.3)*wc;out[13]+=mv.fz*.6*wc;out[0]+=.11*wc;out[1]-=.06*wc;out[4]+=.10*wc}
+ else if(/[BS]/.test(len)){out[15]-=(.08+mv.fx*.3)*wc;out[17]+=mv.fz*.6*wc;out[0]-=.11*wc;out[1]+=.05*wc;out[4]-=.06*wc}
  else{out[11]+=mv.fx*.5*wc;out[13]+=mv.fz*.5*wc;out[0]+=mv.fx*.25*wc}
  const arrX=Array.isArray(d.arr)?+d.arr[0]*2:+(pl.ev.lx||0),reach=clamp(arrX,-1,1);
  out[2]+=reach*.15*wc;out[21]+=reach*.20*wc;
@@ -1358,7 +1365,7 @@ function buildPlan(ev,opts){
  pl._mv=makeBatterMicro();pl._bmv=makeBowlerMicro();
  pl.K0=V(.12*side,0,(sp?20.90:lerp(25.2,28.5,clamp(kmh-115,0,35)/35))+pl.keepSignature.depth);
  if(pl.ms){pl.tRel=-1;pl.tC=-1;pl.tResult=.5;pl.liveEnd=4.8;pl.cues=[[.5,'result']];pl.keys=shotKeys('defF');pl.shift=0;return pl}
- pl.shot=shotKey(ev.shot,len);pl.keys=shotKeys(pl.shot);
+ pl.shot=shotKey(ev.shot,len);pl.keys=shotKeys(pl.shot);pl.pb=ev.phb&&ev.phb.k===pl.shot&&SWING[pl.shot]&&Array.isArray(ev.phb.P0)?ev.phb:null;
  pl.contactKind=batm.contact||(ev.shot==='edge'?'edge':/leave|duck/.test(ev.shot||'')?'leave':'middle');
  const tiredMul=1-.24*(pl.context.tired||0);
  pl.kmh=kmh;pl.tRel=sp?1.3:2.45;pl.bowlerV=(sp?4.45:6.65)*pl.bowlSignature.runupRhythm*tiredMul;pl.bowlHand=ev.bowlHand==='L'?0:1;
@@ -1385,7 +1392,16 @@ function buildPlan(ev,opts){
  if(pl.hit&&(!ev.batm||pl.contactKind==='middle'))pl.shift=clamp(lineX-sweet.x,-.35,.35);
  else if(pl.hit&&pl.contactKind==='edge')pl.shift=clamp(lineX-sweet.x,-.35,.35);
  let C;
- if(pl.hit){
+ if(pl.pb&&how!=='lbw'){
+  // physics batting: the ball meets the bat exactly where the engine found the contact (along/across the blade),
+  // or passes the bat at the real ball position (miss). The batter is moved sideways so that point is on the ball's line.
+  let A;
+  if(pl.hit&&Number.isFinite(pl.pb.a)){A=V(pl.pb.bk?-.05:.05,-(.72+pl.pb.a),Number(pl.pb.x)||0).applyMatrix4(St.bat.matrixWorld)}
+  else if(pl._P0){const P=pl._P0;A=V(P[0],P[1]-(pl.pb.P0[1]-pl.pb.hA),P[2]-(pl.pb.P0[2]-pl.pb.zA)).applyMatrix4(St.body.matrixWorld)}
+  if(A){pl.shift=clamp(lineX-A.x,-.45,.45);C=A.clone();C.x+=pl.shift;C.y=Math.max(.06,C.y)}
+ }
+ if(C){}
+ else if(pl.hit){
   C=sweet.clone();C.x+=pl.shift;C.y=Math.max(.06,C.y);
   if(pl.contactKind==='edge'){C.x+=lineX>=C.x?.035:-.035;C.y=clamp(hB,C.y-.09,C.y+.09)}
  }else if(how==='lbw'){St.pos(-.28*side,0,STR_Z);St.apply(PT);St.root.updateMatrixWorld(true);C=V();St.sh[0].updateMatrixWorld(true);C.set(0,-.25,.07).applyMatrix4(St.sh[0].matrixWorld)}
@@ -3452,12 +3468,12 @@ const SWING={
  punch:{c:[.3,.3],y:[.55,1.25],v:[1,.05,.25],r:[.2,-1,.12],L:.4,a0:-1.8,b0:-.5,a1:1.3,b1:.4,Td:.28,fo:0},
  flick:{c:[.35,.1],y:[.15,.95],v:[.5,.05,-.87],r:[.12,-1,.04],L:.42,a0:-1.6,b0:-.45,a1:1.6,b1:.7,Td:.28,fo:0},
  glance:{c:[.22,.12],y:[.3,1.2],v:[.6,-.1,-.8],r:[.1,-1,.05],L:.4,a0:-.9,b0:-.25,a1:.45,b1:.2,Td:.3,fo:.35},
- pull:{c:[.4,.32],y:[.8,1.45],v:[-.15,-.45,-1],r:[.55,-.22,.6],L:.42,a0:-1.7,b0:-1.0,a1:2.2,b1:.6,Td:.26,fo:0},
- fallpull:{c:[.4,.32],y:[.8,1.45],v:[-.15,-.45,-1],r:[.55,-.22,.6],L:.42,a0:-1.7,b0:-1.0,a1:2.2,b1:.6,Td:.26,fo:0},
- hook:{c:[.32,.3],y:[1.15,1.75],v:[-.3,-.25,-1],r:[.6,-.1,.55],L:.42,a0:-1.7,b0:-1.0,a1:2.3,b1:.6,Td:.25,fo:0},
- cut:{c:[.25,.5],y:[.65,1.3],v:[0,-.25,1],r:[.5,-.6,.25],L:.42,a0:-1.9,b0:-.5,a1:1.4,b1:.4,Td:.26,fo:0},
- backaway:{c:[.25,.5],y:[.65,1.3],v:[0,-.25,1],r:[.5,-.6,.25],L:.42,a0:-1.9,b0:-.5,a1:1.4,b1:.4,Td:.26,fo:0},
- lcut:{c:[.1,.48],y:[.6,1.3],v:[-.5,-.2,.85],r:[.45,-.65,.25],L:.42,a0:-1.5,b0:-.4,a1:1.0,b1:.3,Td:.28,fo:0},
+ pull:{c:[.4,.32],y:[.8,1.45],v:[.55,-.6,-1],r:[.55,-.22,.6],L:.42,a0:-1.7,b0:-1.0,a1:2.2,b1:.6,Td:.26,fo:0},
+ fallpull:{c:[.4,.32],y:[.8,1.45],v:[.55,-.6,-1],r:[.55,-.22,.6],L:.42,a0:-1.7,b0:-1.0,a1:2.2,b1:.6,Td:.26,fo:0},
+ hook:{c:[.32,.3],y:[1.15,1.75],v:[.45,-.15,-1],r:[.6,-.1,.55],L:.42,a0:-1.7,b0:-1.0,a1:2.3,b1:.6,Td:.25,fo:0},
+ cut:{c:[.25,.5],y:[.65,1.1],v:[.5,-.3,1],r:[.5,-.6,.25],L:.42,a0:-1.9,b0:-.5,a1:1.4,b1:.4,Td:.26,fo:0},
+ backaway:{c:[.25,.5],y:[.65,1.3],v:[.5,-.3,1],r:[.5,-.6,.25],L:.42,a0:-1.9,b0:-.5,a1:1.4,b1:.4,Td:.26,fo:0},
+ lcut:{c:[.1,.48],y:[.6,1.3],v:[.3,-.3,1],r:[.45,-.65,.25],L:.42,a0:-1.5,b0:-.4,a1:1.0,b1:.3,Td:.28,fo:0},
  defF:{c:[.36,.22],y:[.08,.85],v:[1,0,.05],r:[.35,-1,.05],L:.4,a0:-1.3,b0:-.9,a1:.15,b1:0,Td:.38,fo:0},
  defB:{c:[.24,.25],y:[.45,1.2],v:[1,0,.05],r:[.35,-1,.05],L:.38,a0:-1.2,b0:-.8,a1:.12,b1:0,Td:.38,fo:0},
  dig:{c:[.36,.2],y:[.04,.4],v:[1,0,.05],r:[.4,-1,.05],L:.4,a0:-1.3,b0:-.9,a1:.1,b1:0,Td:.38,fo:0},
@@ -3649,6 +3665,75 @@ const BATPHYS = (() => {
 
 if (typeof module !== 'undefined') module.exports = BATPHYS;
 
+// Physics batting (owner 2026-11-28): "physics will see where the bat is, where the ball is, does it touch the ball,
+// at what speed ... what angle ... then determine where the ball will go. The bat doesn't have to touch the ball every time."
+// Used by the engine only when opts.physicsBat is on. Needs swing.js (SWING, swingGeo, shotKey) and batphys.js (BATPHYS).
+// Frame: the batter's frame for a right-hander. Origin = middle stump line at the batting crease, +x toward the bowler,
+// +z = off side, y up. Engine lateral values (arr[0], read x) are + toward leg, so z = -x.
+// All randomness comes from the rand() the engine passes in (seeded), so rooms replay the same match.
+const PHYBAT=(()=>{
+  const LEN_H={Y:.13,F:.42,G:.74,B:.98,S:1.42,T:.95};
+  // bat speed at the sweet spot at impact (m/s) for an average batter at full intent (biomechanics table in docs/research)
+  const SPEED={defF:3.5,defB:3,dig:3,glance:6,lcut:9,driveS:15,driveC:15,driveO:14,punch:14,flick:15,cut:17.5,backaway:19.5,pull:21.5,fallpull:21.5,hook:24,loft:27,stepout:28,slog:31,
+    sweep:15.5,ssweep:30,rsweep:15,scoop:12,ramp:14,ucut:20,switchhit:16,helicopter:31,paddlesweep:7,walkacross:9};
+  // shots that the 3D view still animates with key frames get a swing arc for the physics only
+  const EXTRA={
+    sweep:{y:[0,1],v:[.45,-.05,-1],r:[.65,-.7,.3],L:.42,a0:-1.8,b0:-.5,a1:1.5,b1:.4,Td:.28,fo:0},
+    ssweep:{y:[0,1],v:[.3,.35,-.9],r:[.6,-.7,.35],L:.42,a0:-2.0,b0:-.6,a1:2.0,b1:.5,Td:.26,fo:0},
+    paddlesweep:{y:[0,1],v:[.3,.1,-1],r:[.6,-.75,.25],L:.4,a0:-.8,b0:-.3,a1:.5,b1:.2,Td:.3,fo:.3},
+    rsweep:{y:[0,1],v:[.45,-.05,1],r:[.65,-.7,-.3],L:.42,a0:-1.6,b0:-.5,a1:1.3,b1:.4,Td:.28,fo:0},
+    switchhit:{y:[0,1],v:[.2,.05,1],r:[.55,-.75,-.2],L:.42,a0:-1.8,b0:-.5,a1:1.6,b1:.4,Td:.27,fo:0},
+    scoop:{y:[0,1],v:[.25,1,-.1],r:[.6,-.8,.1],L:.4,a0:-.9,b0:-.3,a1:.8,b1:.2,Td:.3,fo:0},
+    ramp:{y:[0,1],v:[.25,1,.15],r:[.55,-.6,.3],L:.4,a0:-.9,b0:-.3,a1:.8,b1:.2,Td:.3,fo:0},
+    ucut:{y:[0,1],v:[.3,.6,.8],r:[.4,-.3,.6],L:.42,a0:-1.8,b0:-.5,a1:1.6,b1:.4,Td:.26,fo:0},
+    helicopter:{y:[0,1],v:[.45,.6,-.7],r:[.45,-.8,.3],L:.42,a0:-2.4,b0:-.7,a1:2.6,b1:.8,Td:.25,fo:0},
+    walkacross:{y:[0,1],v:[.25,0,-1],r:[.12,-1,.04],L:.42,a0:-1.2,b0:-.4,a1:1.0,b1:.5,Td:.28,fo:.2}};
+  const PB_TIME=.6,PB_PACE=.5,R_BALL=.036,R_HIT=.056,cl=(x,a,b)=>Math.max(a,Math.min(b,x));
+  const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],
+    cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],nrm=a=>{const l=Math.hypot(a[0],a[1],a[2])||1;return[a[0]/l,a[1]/l,a[2]/l]};
+  const arcOf=key=>SWING[key]||EXTRA[key]||null;
+  // point on the blade (distance s from the grip) at swing time u
+  function bladePoint(S,P0,u,s){const G=swingGeo(S,P0,u);return[G.g[0]+G.d[0]*s,G.g[1]+G.d[1]*s,G.g[2]+G.d[2]*s]}
+  // ball height at the batter from the engine's delivery (same rule as the 3D view)
+  const heightOf=(len,bnc)=>cl((LEN_H[len]||.74)+((+bnc||.9)-.9)*.25,.1,1.85);
+  /* play(o): o = {dl, shot (engine text), timeErr (ms, + = bat early), aimZ, aimY (m),
+     power (0.6..1.3 bat-speed scale), rand} -> {contact:'middle'|'edge'|'miss'|'leave', q, v0, el, dir (deg, + = leg side), pb} */
+  function play(o){
+    const dl=o.dl||{},len=dl.len||'G',key=shotKey(o.shot||'',len),S=arcOf(key);
+    if(!S||/leave|duck/.test(key))return{contact:'leave',q:0,pb:{key}};
+    const vb=cl((+dl.kph||130)/3.6*.86,12,45),hA=heightOf(len,dl.arr&&dl.arr[1]),zA=-(+(dl.arr&&dl.arr[0])||0);
+    const vy=len==='S'?2.2:len==='B'?1.2:len==='Y'?-.6:len==='T'?-2.5:.3;
+    // the batter swings at the real ball moved by his aim error (read error + execution error, in metres, from the engine)
+    const P0=[.55,cl(hA+(+o.aimY||0),.05,1.9),zA+(+o.aimZ||0)],tErr=(+o.timeErr||0)/1000*(1+PB_PACE*cl((vb-30)/8,-.5,1)); // faster balls are harder to time
+    // the real ball: crosses the plane x = P0.x at tau = 0, at the real line and height
+    const ballAt=tau=>[P0[0]-vb*tau,hA+vy*tau,zA];
+    let hit=null,prevN=null;
+    for(let tau=-.07;tau<=.07;tau+=.0005){
+      const u=tau+tErr,G=swingGeo(S,P0,u),B=ballAt(tau),rel=sub(B,G.sweet);
+      const nd=dot(rel,G.f),along=dot(rel,G.d),side=nrm(cross(G.d,G.f)),across=dot(rel,side);
+      // the ball reaches the face (front) or the back of the blade (blade half thickness about 2 cm)
+      const front=prevN!==null&&prevN>R_HIT&&nd<=R_HIT,back=prevN!==null&&prevN<-R_HIT&&nd>=-R_HIT;
+      if((front||back)&&along<=BATPHYS.CONST.toe+R_BALL&&along>=-BATPHYS.CONST.handle-R_BALL&&Math.abs(across)<=BATPHYS.CONST.halfWidth+R_BALL){hit={tau,u,G,along,across,back};break}
+      prevN=nd;
+    }
+    const pb={key,P0,tErr,hA,zA,vb};
+    if(!hit)return{contact:'miss',q:0,pb};
+    // bat velocity at the impact point: direction from the swing path, size from the batter's power
+    const s=.72+hit.along,p1=bladePoint(S,P0,hit.u-.001,s),p2=bladePoint(S,P0,hit.u+.001,s),dirV=nrm(sub(p2,p1));
+    // slower balls give the batter more time, so he swings harder (owner 2026-11-28: "is it bowling dependent?")
+    const spd=(SPEED[key]||14)*cl(+o.power||1,.5,1.4)*(1+PB_TIME*cl((30-vb)/38,-.15,.35)),batVel=[dirV[0]*spd,dirV[1]*spd,dirV[2]*spd];
+    const I=BATPHYS.impact({ballVel:[-vb,vy,0],batVel,face:hit.back?hit.G.f.map(x=>-x):hit.G.f,blade:hit.G.d,along:hit.along,across:hit.across});
+    if(I.kind==='miss')return{contact:'miss',q:0,pb};
+    const e=I.exitVel,horiz=Math.hypot(e[0],e[2]);
+    const v0=Math.min(45,I.speed),el=Math.atan2(e[1],Math.max(.01,horiz))*180/Math.PI,dir=Math.atan2(-e[2],e[0])*180/Math.PI;
+    const kind=hit.back?'edge':I.kind,q=kind==='edge'?cl(.15+I.eff,.08,.45):cl(1-Math.abs(hit.along)*1.6,.2,1);
+    Object.assign(pb,{tau:hit.tau,along:hit.along,across:hit.across,kind,back:!!hit.back,batSpeed:spd,exit:e});
+    return{contact:kind==='edge'?'edge':'middle',q,v0,el,dir,pb};
+  }
+  return{play,SPEED,EXTRA,heightOf};
+})();
+if(typeof module!=='undefined')module.exports=PHYBAT;
+
 // seeded RNG
 function rng(seed){let h=1779033703^seed.length;for(let i=0;i<seed.length;i++){h=Math.imul(h^seed.charCodeAt(i),3432918353);h=h<<13|h>>>19}
  let a=h>>>0;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
@@ -3742,6 +3827,9 @@ function choosePlan(bp,pp,ph,rand=R){
  return rand()<(1-q01(bp.iq))*.6&&ids.length?ids[Math.floor(rand()*ids.length)]:best;
 }
 // Captain sets a field for this batter, bowler and plan. Quality scales with captaincy. No RNG use.
+// Physics batting knobs (opts.physicsBat): pbZ/pbY/pbT scale the read errors into aim (m) and timing (ms) errors;
+// pbE* = extra execution scatter for a poor contact score c; pbPow* = bat-speed scale.
+const PBT={pbZ:.245,pbY:.205,pbT:.41,pbEZ:.07,pbEY:.055,pbET:4.5,pbPow:.77,pbLoft:.802,pbIpl:1.07,pbEdgeEl:23,pbOut:.85};
 const TUNE={setLoft:1.38,ground:1.34,fat1:.62,fat2:.5,iplLoft:1.25,iplGround:1.13,iplRisk:.45,iplRiskFrom:6,iplRiskSet:2,iplSettle:.35,iplNewPen:.4,iplSettleLen:16,iplFat:1,iplHotRisk:1.2,iplChaseI:.03,iplTempo:.22,iplTempoRisk:0,iplTempoFade:50};
 const FIELD_CACHE=new Map();
 function setField(o){
@@ -3949,12 +4037,26 @@ function innings(bat,bowl,overs,target,cond){
    s=Math.tanh(s*1.6)/1.6;
    const streakPenalty=Math.min(.12,Math.max(0,boundaryStreak-1)*.06);
    let c=clamp(.14+(overs>=40?.045:0)+s*1.1+(sh[9]-.8)*.6-srk*.45+gsRes()*.32-(P.b<6?.08:0)-(vr&&!bad&&vr!=='bouncer'?.06:0)+(ss.includes(sn)?.08:0)-streakPenalty+(predicted.q-.55)*.08,-1,1);
+   let pbr=null;
+   if(cond.physBat&&!/^(leaves it|ducks under it)$/.test(sn)){
+    // physics batting: the swing (shot arc) is aimed at where the batter READ the ball, with execution errors that grow as
+    // the contact score c falls; then the swing and the real ball are stepped together (src/physbat.js).
+    const exq=clamp((.65-c)/1.65,0,1),g2=()=>(resR()+resR()-1);
+    const pPow=PBT.pbPow*clamp(.85+pp.bat/400+spw*.1,.7,1.3)*(sdef?1:btInt==='attack'?1.06:btInt==='rotate'?.88:.72)*(level==='ipl'?PBT.pbIpl:1)*(sl?PBT.pbLoft:1)*(1-settle*.15);
+    pbr=PHYBAT.play({dl,shot:sn,power:pPow,
+     timeErr:predicted.gapT*PBT.pbT+g2()*PBT.pbET*exq,aimZ:(predicted.gapX/100)*PBT.pbZ+g2()*PBT.pbEZ*exq,aimY:-(predicted.gapH/100)*PBT.pbY+g2()*PBT.pbEY*exq});
+    if(cond.pbStats){const k=pbr.pb.key;const st=cond.pbStats[k]||(cond.pbStats[k]={n:0,middle:0,edge:0,miss:0,leave:0,old:{middle:0,edge:0,miss:0,leave:0}});st.n++;st[pbr.contact]++;st.old[predicted.contact]=(st.old[predicted.contact]||0)+1}
+    predicted.contact=pbr.contact==='leave'?predicted.contact:pbr.contact;predicted.q=pbr.contact==='middle'||pbr.contact==='edge'?pbr.q:predicted.q;
+    if(pbr.contact!=='miss')delete predicted.out;
+    else if(!predicted.out){const inLine=dl.arr[0]>=-.38,impactX=dl.arr[0]+dl.bnc*.03;if(inLine&&Math.abs(impactX)<.19&&dl.arr[1]<.8&&resR()<PBT.pbOut)predicted.out=resR()<.57?'b':'lbw'}
+   }else if(cond.pbStats){const st=cond.pbStats._old||(cond.pbStats._old={middle:0,edge:0,miss:0,leave:0});st[predicted.contact]=(st[predicted.contact]||0)+1}
    if(predicted.contact==='middle')c=Math.max(c,.65);else if(predicted.contact==='edge')c=Math.min(c,-.4);else c=Math.min(c,-.7);
    legal++;balls++;P.b++;
    let res={r:0},out=predicted.out?{how:predicted.out}:null;
    const resolveBall=(an,q,lofted,edge,power)=>{
     const intentHigh=I>.62||press>.35||ph==='death'||(pp.bs==='A'&&pp.tmp<60);
-    const z=PHY.resolve({q,lofted,edge,power:power*(sl?(P.b<8?(atk?1:.9):TUNE.setLoft)*.96:TUNE.ground)*(1-capQ*.035)*(level==='ipl'?(sl?TUNE.iplLoft:TUNE.iplGround)*(1+(tempo-1)*clamp(1-P.r/TUNE.iplTempoFade,0,1)):1),dirDeg:an*180/Math.PI,fielders:phyFielders,rand:resR,BR:level==='ipl'?62:65,BR4:level==='ipl'?62:65,BR6:level==='ipl'?62:65,mu:clamp(2.35-pit.bat*.06-(level==='ipl'?.3:0),1.6,3.4),intentHigh,spd01:.5});
+    const pl=pbr&&pbr.v0!=null?{v0:pbr.v0,el:pbr.el+(pbr.contact==='edge'?PBT.pbEdgeEl*clamp(25/Math.max(10,pbr.v0),.45,1.3):0),dir:pbr.dir*side}:{};
+    const z=PHY.resolve({...pl,q,lofted:pl.v0!=null?pl.el>12:lofted,edge,power:power*(sl?(P.b<8?(atk?1:.9):TUNE.setLoft)*.96:TUNE.ground)*(1-capQ*.035)*(level==='ipl'?(sl?TUNE.iplLoft:TUNE.iplGround)*(1+(tempo-1)*clamp(1-P.r/TUNE.iplTempoFade,0,1)):1),dirDeg:an*180/Math.PI,fielders:phyFielders,rand:resR,BR:level==='ipl'?62:65,BR4:level==='ipl'?62:65,BR6:level==='ipl'?62:65,mu:clamp(2.35-pit.bat*.06-(level==='ipl'?.3:0),1.6,3.4),intentHigh,spd01:.5});
     const f=z.fi>=0?xy[z.fi]:null;
     return{r:z.r,end:z.phy.end.slice(0,2),carry:z.phy.land?Math.hypot(z.phy.land[0],z.phy.land[1]):0,air:lofted||!!edge,c:z.catch?f:null,drop:z.drop?f:null,ro:z.res==='ro'?f:null,by:f,phy:z.phy};
    };
@@ -3971,7 +4073,8 @@ function innings(bat,bowl,overs,target,cond){
    if(res.ro)out={how:'ro',f:res.ro};
    const base={bat:P.n,bowl:B.n,bp:pp,bact:bp.act,bsp:B.sp,bt:bp.bt,bRole:B.t,bowlHand:bp.lh?'L':'R',bkph:bp.kph,bowlAction:bp.act,bowlGroup:bp.sgw,hot:!!hot,hotSR:Math.round(srBefore),ov:o+'.'+legal,team:bat.name,tgt:target,dl:dlText,shot:sn,len,lx:{W:-.55,O:-.2,M:0,L:.2}[line]*side,air:!!sl||c<-.35&&c>=-.65,
     fi:(()=>{const f=out&&out.f||res.c||res.drop||res.ro||res.by||res.mis;return f&&f.pos!=='keeper'?xy.indexOf(f):-1})(),ex:res.end?res.end[0]:0,ey:res.end?res.end[1]:0,carry:res.carry||0,phy:res.phy,fx:fieldFx};
-   base.dlm=dl;base.batm={pred:[({O:-.34,M:0,W:.43,L:.31}[btRead.ln]||0)+dl.swing*.8/100,({Y:.35,T:.55,F:.8,G:.8,B:.65,S:1.3}[btRead.len]||.8)],gapX:predicted.gapX,gapH:predicted.gapH,gapT:predicted.gapT,contact:predicted.contact};base.ang=Math.atan2(base.ex,base.ey);base.ln=line;base.bvr=vr;base.bad=bad;base.c=c; // render-only fields, no RNG use
+   base.dlm=dl;base.batm={pred:[({O:-.34,M:0,W:.43,L:.31}[btRead.ln]||0)+dl.swing*.8/100,({Y:.35,T:.55,F:.8,G:.8,B:.65,S:1.3}[btRead.len]||.8)],gapX:predicted.gapX,gapH:predicted.gapH,gapT:predicted.gapT,contact:predicted.contact};if(pbr){const p=pbr.pb,r3=x=>x==null?null:Math.round(x*1000)/1000;base.phb={k:p.key,kind:p.kind||pbr.contact,bk:p.back?1:0,t:r3(p.tErr),P0:p.P0.map(r3),hA:r3(p.hA),zA:r3(p.zA),vb:r3(p.vb),tau:r3(p.tau),a:r3(p.along),x:r3(p.across),bs:r3(p.batSpeed),v0:r3(pbr.v0),el:r3(pbr.el),dir:r3(pbr.dir)}} // physics batting: the 3D view replays this exact swing and contact
+   base.ang=Math.atan2(base.ex,base.ey);base.ln=line;base.bvr=vr;base.bad=bad;base.c=c; // render-only fields, no RNG use
    // AI fields (no RNG use): plan, field, captain, matchup and batter decision
    base.plan=plan;base.fset=fset;base.fch=fch;base.fpn=fieldNames;base.capn=capt.n;base.vx=vx||vr;base.wx=wx;base.aim=aim;base.trap=trap;base.ph=ph;
    base.ns=bs[ns].n;base.nr=bs[ns].r;base.nb=bs[ns].b;base.pr=partRuns;base.pb=partBalls;base.bInt=bInt;base.btInt=btInt;base.btRead=btRead;base.misread=misread;base.su=su;base.suI=suI;base.suN=suN;base.suK=suK;base.suOk=false;base.nm='';base.kp=keeper.n;base.kpStandIn=standIn;
@@ -4013,7 +4116,7 @@ const ov=b=>Math.floor(b/6)+(b%6?'.'+b%6:'');
 function match(A,B,overs,ko,label,aiSeed,opts={}){
  const rPitch=Math.floor(R()*4),pIdx=Number.isInteger(opts.pitch)&&opts.pitch>=0&&opts.pitch<=3?opts.pitch:rPitch;
  const cond={pitch:PITCHES[pIdx],form:{},ko:!!ko,aiSeed:aiSeed||`${label||'match'}|${Math.floor(R()*4294967296)}`};[...A.p,...B.p].forEach(p=>cond.form[p.n]=Math.round(gs()*3));
- cond.level=opts.level==='ipl'?'ipl':'intl';if(cond.level==='ipl')cond.pitch={...cond.pitch,bat:cond.pitch.bat+2,pace:cond.pitch.pace-1,spin:cond.pitch.spin-1};
+ cond.level=opts.level==='ipl'?'ipl':'intl';cond.physBat=!!opts.physicsBat;if(opts.pbStats)cond.pbStats=opts.pbStats;if(cond.level==='ipl')cond.pitch={...cond.pitch,bat:cond.pitch.bat+2,pace:cond.pitch.pace-1,spin:cond.pitch.spin-1};
  const tossA=R()<.5,rBatFirst=R()<.5?(tossA?A:B):(tossA?B:A);
  const batFirst=opts.toss&&(opts.toss.batFirst==='A'||opts.toss.batFirst==='B')?(opts.toss.batFirst==='A'?A:B):rBatFirst,other=batFirst===A?B:A;
  const tossWinner=opts.toss&&(opts.toss.winner==='A'||opts.toss.winner==='B')?(opts.toss.winner==='A'?A:B):(tossA?A:B);
@@ -4256,7 +4359,7 @@ const Room = {
           if (![5, 10, 20, 50].includes(m.overs) || ![1, 2].includes(m.rounds)) return null;
           if (!Array.isArray(m.teams) || m.teams.length < 2 || m.teams.length > 16) return null;
           const teams = []; for (const t of m.teams) { const x = this._team(t, true); if (!x) return null; teams.push(x); }
-          return { t: 'tour', seed: m.seed, overs: m.overs, rounds: m.rounds, level: m.level === 'ipl' ? 'ipl' : 'intl', teams };
+          return { t: 'tour', seed: m.seed, overs: m.overs, rounds: m.rounds, level: m.level === 'ipl' ? 'ipl' : 'intl', physicsBat: m.physicsBat === true, teams };
         }
         case 'xi': {
           if (!this._isNum(m.fi, 0, 500) || !Number.isInteger(m.fi)) return null;
@@ -4686,7 +4789,7 @@ function teamsChanged(t){if(t===mySquad){saveMySquad();RM.submitted=null;RM.note
 let TOUR=null;
 function buildTour(seed,overs,rounds,list,st){
  const ok=list.map(t=>({name:t.name,p:t.ids.map(n=>byN[n]).filter(Boolean)}));
- const level=(SET&&SET.level)==='ipl'?'ipl':'intl',res=runTournament(ok,seed,overs,rounds,{level});res.level=level;res.seed=seed;
+ const level=(SET&&SET.level)==='ipl'?'ipl':'intl',res=runTournament(ok,seed,overs,rounds,{level,physicsBat:!!(SET&&SET.phys)});res.level=level;res.seed=seed;
  return{seed,overs,rounds,teams:list.map(t=>({name:t.name,ids:t.ids.slice()})),res,ms:res.ms,st:st&&st.length===res.ms.length?st.slice():res.ms.map(()=>'u')}}
 const saveTour=()=>{if(TOUR&&!TOUR.isRoom)LSset('cricTour3',{seed:TOUR.seed,overs:TOUR.overs,rounds:TOUR.rounds,teams:TOUR.teams,st:TOUR.st})};
 try{const s=LSget('cricTour3',null);if(s&&Array.isArray(s.teams)&&s.teams.length>=2&&[5,10,20,50].includes(s.overs)&&[1,2].includes(s.rounds)){const list=s.teams.filter(t=>t&&Array.isArray(t.ids)&&t.ids.length===11&&t.ids.every(n=>byN[n]));if(list.length===s.teams.length)TOUR=buildTour(String(s.seed),s.overs,s.rounds,list,(s.st||[]).map(x=>x==='r'||x==='h'?x:'u'))}}catch(e){console.warn('saved tournament not restored',e);TOUR=null}
@@ -4897,7 +5000,7 @@ function readyList(){const L=[],used=new Set();const add=(name,ids,owner,ownerId
 function fxSetup(){
  if(isGuest())return`<div class="pg" style="grid-template-columns:1fr"><section class="pnl"><div class="ph"><h2>Waiting for the host</h2></div><div class="pb ctr"><p style="font-size:18px;margin:0">The host starts the tournament once every squad (15-25) is ready.</p><p class="mu" style="margin:0">Your squad: <b>${esc(mySquad.name)}</b> &middot; ${cnt(mySquad)}/25 players &middot; ${roomSquadReady(mySquad)?'ready':'need 15-25'}</p><button class="btn" data-act="nav" data-a="squad">Open my squad</button></div></section></div>`;
  const ent=allEntrants(),rd=ent.filter(x=>x.ok).length;
- const left=`<div class="col"><label class="fl">Format<select class="dd" data-in="overs">${[[20,'T20 &middot; 20 overs'],[10,'T10 &middot; 10 overs'],[50,'ODI &middot; 50 overs'],[5,'Blitz &middot; 5 overs']].map(([v,l])=>`<option value="${v}" ${SET.overs===v?'selected':''}>${l}</option>`).join('')}</select></label><label class="fl">Scoring level<select class="dd" data-in="level">${[['intl','International &middot; 160-180 a side'],['ipl','IPL &middot; 200-240 a side']].map(([v,l])=>`<option value="${v}" ${(SET.level||'intl')===v?'selected':''}>${l}</option>`).join('')}</select></label>
+ const left=`<div class="col"><label class="fl">Format<select class="dd" data-in="overs">${[[20,'T20 &middot; 20 overs'],[10,'T10 &middot; 10 overs'],[50,'ODI &middot; 50 overs'],[5,'Blitz &middot; 5 overs']].map(([v,l])=>`<option value="${v}" ${SET.overs===v?'selected':''}>${l}</option>`).join('')}</select></label><label class="fl">Scoring level<select class="dd" data-in="level">${[['intl','International &middot; 160-180 a side'],['ipl','IPL &middot; 200-240 a side']].map(([v,l])=>`<option value="${v}" ${(SET.level||'intl')===v?'selected':''}>${l}</option>`).join('')}</select></label><label class="fl">Batting engine<select class="dd" data-in="physBat"><option value="0" ${SET.phys?'':'selected'}>Classic</option><option value="1" ${SET.phys?'selected':''}>Physics (new): bat meets ball</option></select></label>
   <label class="fl">Rounds<select class="dd" data-in="rounds"><option value="1" ${SET.rounds===1?'selected':''}>Single round robin</option><option value="2" ${SET.rounds===2?'selected':''}>Double round robin</option></select></label>
   <label class="fl">Seed<div class="seedrow"><input class="inp" id="seedIn" data-in="seed" maxlength="40" placeholder="Blank = random seed" value="${esc(S.seedIn)}"><button class="btn" data-act="randSeed">Random</button></div></label>
   <p class="mu sm" style="margin:0">A seed replays the exact same tournament for friends who use the same squads, format and rounds.</p>
@@ -4905,16 +5008,18 @@ function fxSetup(){
  const right=ent.length?ent.map(x=>`<div class="mem">${crest(x.name,30)}<b>${esc(x.name)}</b>${x.owner?`<span class="mu xs">${esc(x.owner)}</span>`:''}<small>${isHost()?`${x.n}/25 players`:`${x.n}/11 &middot; ${x.tot}/${BUDGET}`}</small><span class="st ${x.ok?'rd':'no'}">${x.ok?'READY':(!isHost()&&x.tot>BUDGET)?'OVER':'NOT READY'}</span></div>`).join(''):emptyBox('No teams yet. Add some in the Squad screen.');
  return`<div class="pg setup" style="height:100%">${pnl(isHost()?'Room tournament':'Play tournament',left)}${pnl(isHost()?'Squads entering':'Teams entering',right,{sk:'ent'})}</div>`}
 IN.overs=(el,t)=>{SET.overs=+el.value;LSset('cricSet3',SET);if(isHost())pushState()};
+IN.physBat=el=>{SET.phys=el.value==='1';LSset('cricSet3',SET);if(isHost())pushState()};
 IN.level=(el,t)=>{SET.level=el.value==='ipl'?'ipl':'intl';LSset('cricSet3',SET);if(isHost())pushState()};
 IN.rounds=(el,t)=>{SET.rounds=+el.value;LSset('cricSet3',SET);if(isHost())pushState()};
 IN.seed=el=>{S.seedIn=el.value.slice(0,40)};
 ACT.randSeed=()=>{S.seedIn=String(Math.floor(Math.random()*1e9));const i=$id('seedIn');if(i)i.value=S.seedIn};
 ACT.startTour=()=>{const list=readyList();if(list.length<2||list.length>16){toast(list.length>16?'At most 16 teams can enter':'Need two ready teams',true);return}
  const seed=S.seedIn.trim()||String(Math.floor(Math.random()*1e9)),level=(SET&&SET.level)==='ipl'?'ipl':'intl';
- if(isHost()){if(!Room.send({t:'tour',seed,overs:SET.overs,rounds:SET.rounds,level,teams:list}))applyTour({seed,overs:SET.overs,rounds:SET.rounds,level,teams:list})}
- else applyTour({seed,overs:SET.overs,rounds:SET.rounds,level,teams:list})};
+ const physicsBat=!!(SET&&SET.phys);
+ if(isHost()){if(!Room.send({t:'tour',seed,overs:SET.overs,rounds:SET.rounds,level,physicsBat,teams:list}))applyTour({seed,overs:SET.overs,rounds:SET.rounds,level,physicsBat,teams:list})}
+ else applyTour({seed,overs:SET.overs,rounds:SET.rounds,level,physicsBat,teams:list})};
 function buildRoomTour(m){
- const level=m.level==='ipl'?'ipl':'intl',plan=planTournament(m.teams,m.seed,m.overs,m.rounds,{level});
+ const level=m.level==='ipl'?'ipl':'intl',plan=planTournament(m.teams,m.seed,m.overs,m.rounds,{level,physicsBat:m.physicsBat===true});
  const ms=plan.fixtures.map(fx=>({label:fx.label,ko:fx.ko,A:{name:fx.teamA||'TBD',p:[]},B:{name:fx.teamB||'TBD',p:[]},i1:null,i2:null,win:null,res:'',toss:'',cond:{pitch:PITCHES[3],form:{}}}));
  return{isRoom:true,inj:typeof injuryNew==='function'?injuryNew():null,seed:m.seed,overs:m.overs,rounds:m.rounds,level,plan,squads:m.teams.map(t=>({name:t.name,ids:t.ids.slice(),owner:t.owner||'',ownerId:t.ownerId||''})),teams:m.teams.map(t=>({name:t.name,ids:t.ids.slice()})),ms,st:plan.fixtures.map(()=>'u')}
 }
