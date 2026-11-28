@@ -979,7 +979,9 @@ const ROUTINE_HIST={bat:[],bowl:[],keep:[],field:[],batPre:[],crease:[],bowlRun:
 function nextRoutineFor(role,count){const hist=ROUTINE_HIST[role]||(ROUTINE_HIST[role]=[]),avoid=count>=6?3:2;let n=Math.floor(Math.random()*count);for(let i=0;i<16&&hist.slice(-avoid).includes(n);i++)n=Math.floor(Math.random()*count);hist.push(n);if(hist.length>4)hist.shift();return n}
 const CAPTION_HISTORY=[];
 function nextCaption(){const options=['Reads the length early','Waits for the ball to arrive','Finds room and swings through','Keeps the hands soft','Commits to the front foot','Works it into the gap','Uses the pace on offer','Checks the field before the next ball','Rides the bounce well','Adjusts late at the crease','Picks the change-up early','Watches it right onto the blade','Leans into the stroke','Opens the face with soft wrists'];let picks=options.filter(x=>!CAPTION_HISTORY.slice(-6).includes(x)),s=pick(picks.length?picks:options);CAPTION_HISTORY.push(s);if(CAPTION_HISTORY.length>8)CAPTION_HISTORY.shift();return s}
-function makeBatterMicro(){return{dt:(Math.random()-.5)*.16,fx:(Math.random()-.5)*.30,fz:(Math.random()-.5)*.22,hd:(Math.random()-.5)*.30,face:(Math.random()-.5)*.54,ft:.65+Math.random()*.75,hold:.35+Math.random()*.65,prepLift:(Math.random()-.5)*.70,prepYaw:(Math.random()-.5)*.45,preKind:nextRoutineFor('batPre',6),preAmp:.75+Math.random()*.75,preFreq:2.4+Math.random()*2.0,prePhase:Math.random()*PI*2,preStep:(Math.random()-.5)*.42,preHeight:(Math.random()-.5)*.38,preYaw:(Math.random()-.5)*.38,rtAmp:.70+Math.random()*.80,rtSign:Math.random()<.5?-1:1}}
+// Swing variety comes from 4 bins (signs of follow-through size and backlift); consecutive balls never share a bin,
+// so two balls always differ by a clear margin. Every value stays inside the old random range, so no new poses.
+function makeBatterMicro(){const vb=nextRoutineFor('batSwing',4),s1=vb&1?1:-1,s2=vb&2?1:-1;return{vbin:vb,dt:s2*(.06+Math.random()*.02),fx:s1*(.13+Math.random()*.02),fz:s2*(.09+Math.random()*.02),hd:(Math.random()-.5)*.30,face:s1*s2*(.23+Math.random()*.04),ft:1.025+s1*(.30+Math.random()*.075),hold:.35+Math.random()*.65,prepLift:s2*(.30+Math.random()*.05),prepYaw:s1*(.19+Math.random()*.035),preKind:nextRoutineFor('batPre',6),preAmp:.75+Math.random()*.75,preFreq:2.4+Math.random()*2.0,prePhase:Math.random()*PI*2,preStep:(Math.random()-.5)*.42,preHeight:(Math.random()-.5)*.38,preYaw:(Math.random()-.5)*.38,rtAmp:.70+Math.random()*.80,rtSign:Math.random()<.5?-1:1}}
 function makeBowlerMicro(){const cSlot=nextRoutineFor('crease',4);return{bwlX:(cSlot-1.5)*.18+(Math.random()-.5)*.16,runupStyle:.94+Math.random()*.12,runAccel:.80+Math.random()*.42,runArm:nextRoutineFor('bowlRun',4),curveAmp:(Math.random()-.5)*.54,armSlot:(Math.random()-.5)*.24,wristSnap:(Math.random()-.5)*.28,followStyle:.60+Math.random()*.80,followSide:(Math.random()-.5)*.55,runPhase:Math.random()*PI*2}}
 // ---- contact correction (owner 2026-11-28: "ball behind his back, somehow hit for a cover drive")
 // Pose space is figure-local (RH): +x = towards the bowler, +z = off side (chest facing), y up. Bat: grip P19-21,
@@ -1967,9 +1969,11 @@ function updateWorld(pl,t,dt){
     plerp(PS,PS,PQ,bu);bwDirect=false;Bw._runner=false}
    if(pl.cele&&t>pl.cele.t){const c=pl.cele.c;bwYaw=yawTo(Bw,c.x,c.z);bwYawSmooth=true;bwDirect=false;Bw._runner=false;
     const cs=pl.celeStyle!=null?pl.celeStyle:(bSig.celeStyle||0);
-    if(cs===0&&pl.cele.bowlerDest&&!pl.bowlerGather&&!pl.stump&&!(pl.runOut&&pl.runOut.end===0&&pl.runOut.direct)&&pl.cele.t>pl.tRel+.4){
+    const bwHero=cs!==0&&/^(b|lbw)$/.test((pl.ev&&pl.ev.how)||''); // bowled/lbw: the bowler always runs to the team, so the huddle closes in every style
+    if((cs===0||bwHero)&&pl.cele.bowlerDest&&!pl.bowlerGather&&!pl.stump&&!(pl.runOut&&pl.runOut.end===0&&pl.runOut.direct)&&pl.cele.t>pl.tRel+.4){
      const tMove=Math.max(pl.cele.t,pl.tRel+1.95),d0=tMove-(pl.tRel+.4),s0=L*(1-Math.exp(-Math.pow(d0/.8,2))),x0=bwlX+drift*sm(d0/1.4),bwStart=bw3.set(x0,0,z0+pz0+s0);
      if(t>=tMove&&bwStart.distanceTo(pl.cele.bowlerDest)>.8&&moveTo(Bw,bwStart,pl.cele.bowlerDest,tMove,5.2,t,PS,false)){bwYaw=Bw.heading;Bw._locSpeed=5.2}
+     else if(bwHero){PQ.set(FP.cele);if(cs===1){PQ[19]=.55;PQ[20]=1.45;PQ[22]=-.55;PQ[23]=1.45;PQ[4]=-.12}else if(cs===2){PQ[22]=-.12;PQ[23]=2.08;PQ[19]=.22;PQ[20]=.95}else{PQ[19]=.3;PQ[20]=1.55+Math.sin((t-pl.cele.t)*9)*.18;PQ[22]=-.3;PQ[23]=1.55+Math.sin((t-pl.cele.t)*9)*.18;PQ[1]+=Math.max(0,Math.sin((t-pl.cele.t)*7))*.14}plerp(PS,PS,PQ,sm((t-pl.cele.t)/.3))}
      else{PQ.set(FP.cele);PQ[1]+=Math.max(0,Math.sin((t-pl.cele.t)*7))*.1;plerp(PS,PS,PQ,sm((t-pl.cele.t)/.3))}
     }else{
      PQ.set(FP.cele);
