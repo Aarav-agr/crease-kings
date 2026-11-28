@@ -540,6 +540,27 @@ html.mobile-ui .two{grid-template-columns:minmax(0,1fr)!important}html.mobile-ui
 .inj-tag{background:#611616;color:#ffb4b4;margin-left:6px;font-size:12px}
 .imp-card .fl{display:block;margin:8px auto;max-width:420px;text-align:left}.imp-card .dd{width:100%;min-height:40px}.imp-warn{color:#ffcf5a}.imp-err{color:#ff7a7a}
 @media (max-height:520px){.imp-card{padding:8px 12px!important}.imp-card h2{font-size:13px;margin:0 0 2px}.imp-card h1{font-size:26px;margin:2px 0}.imp-card p{margin:3px 0;font-size:13px}.imp-card .fl{margin:3px auto;font-size:11px}.imp-card .dd{min-height:34px;font-size:13px}.imp-card .acts{margin-top:6px}}
+/* phone landscape highlights (owner 2026-11-28: "scorecard and caption fill half the screen, batter isn't visible"):
+   score bar is scaled down to about 15 % of the screen height, commentary moves to the top-left under the title, one short line */
+@media (max-height:500px) and (orientation:landscape){
+ #hlStage .sbar{font-size:.7em;left:.8em;right:.8em;bottom:.5em}
+ #hlStage .sb-t{min-width:5em;padding-right:1.8em}
+ #hlStage .hl-comm{top:4.6em;bottom:auto;left:.8em;max-width:44%;font-size:1.02em;padding:.35em .7em;line-height:1.25;background:rgba(5,9,18,.62)}
+ #hlStage .hl-comm small{display:none}
+ #hlStage .hl-react{bottom:6.2em;right:.8em}
+}
+/* phone menus (owner 2026-11-28: "ui in tournament making and team selection on mobile"):
+   one page scroll instead of small scroll boxes inside scroll boxes; compact squad header; settings two per row */
+html.mobile-ui .pg,html.mobile-ui .pg.setup,html.mobile-ui .pg.sq,html.mobile-ui .setup{height:auto!important;min-height:0}
+html.mobile-ui .pg .pnl{min-height:0}
+html.mobile-ui .pg .pb,html.mobile-ui .pg .pb.col0{overflow:visible;flex:none}
+html.mobile-ui .pg .scr1{overflow:visible;max-height:none!important;flex:none}
+html.mobile-ui .sqh{padding:6px 8px!important}
+html.mobile-ui .sqh .row{gap:6px;margin:0 0 6px!important}
+html.mobile-ui .sqh .btn{min-height:40px;padding:0 10px;font-size:13px}
+html.mobile-ui .setup .col{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px 12px}
+html.mobile-ui .setup .col>p,html.mobile-ui .setup .col>.btn{grid-column:1/-1}
+html.mobile-ui .setup .fl{margin:0}
 </style></head><body>
 <div id="world"><div id="gl"></div><div id="shade"></div></div>
 <div id="game">
@@ -3877,7 +3898,7 @@ function choosePlan(bp,pp,ph,rand=R){
 // pbIA/pbIR/pbIS = bat-speed scale for attack/rotate/survive intent; pbSk = bat-speed gain per point of (bat+phase stat)/2 above 78; pbHot = lowest bat-speed scale for a batter who is already scoring far above the norm (1 = off); pbSpOut = scale of the bowled/lbw chance for a spinner in the powerplay; pbSpPP = intent drop against spin in the powerplay; pbAI/pbNI = intent shift for aggressors/anchors (physics only); pbIB/pbIPh = intent gain per point of bat / phase stat above 75.
 // pbE* = extra execution scatter for a poor contact score c; pbPow* = bat-speed scale.
 const PBT={pbZ:.245,pbY:.205,pbT:.41,pbEZ:.07,pbEY:.055,pbET:4.5,pbPow:.83,pbLoft:.802,pbIpl:1.08,pbIplG:.99,pbIA:1.04,pbIR:.94,pbIS:.88,pbAI:.12,pbNI:.06,pbSpPP:.2,pbHot:.9,pbSpOut:.3,pbSk:0,pbIB:.0015,pbIPh:.002,pbEdgeEl:23,pbOut:.85};
-const TUNE={spPP:8,ppW:.9,setLoft:1.38,ground:1.34,fat1:.62,fat2:.5,iplLoft:1.25,iplGround:1.13,iplRisk:.45,iplRiskFrom:6,iplRiskSet:2,iplSettle:.35,iplNewPen:.4,iplSettleLen:16,iplFat:1,iplHotRisk:1.2,iplChaseI:.03,iplTempo:.22,iplTempoRisk:0,iplTempoFade:50};
+const TUNE={spPPsafe:.4,spPP:8,ppW:.9,setLoft:1.38,ground:1.34,fat1:.62,fat2:.5,iplLoft:1.25,iplGround:1.13,iplRisk:.45,iplRiskFrom:6,iplRiskSet:2,iplSettle:.35,iplNewPen:.4,iplSettleLen:16,iplFat:1,iplHotRisk:1.2,iplChaseI:.03,iplTempo:.22,iplTempoRisk:0,iplTempoFade:50};
 // Ball wear (owner 2026-11-28): the ball ages with the overs bowled with it (T20: one ball; 40+ overs: two balls, so half the overs each).
 // new ball: extra swing fades smoothly (nbFrom..nbTo overs of age); shine fades so conventional swing drops (shine);
 // old ball: modest reverse swing for fast bowlers (kph >= revKph) from revFrom overs of age; old ball is slightly softer (soft = exit-speed loss at full age).
@@ -4140,6 +4161,8 @@ function innings(bat,bowl,overs,target,cond){
    base.plan=plan;base.fset=fset;base.fch=fch;base.fpn=fieldNames;base.capn=capt.n;base.vx=vx||vr;base.wx=wx;base.aim=aim;base.trap=trap;base.ph=ph;
    base.ns=bs[ns].n;base.nr=bs[ns].r;base.nb=bs[ns].b;base.pr=partRuns;base.pb=partBalls;base.bInt=bInt;base.btInt=btInt;base.btRead=btRead;base.misread=misread;base.su=su;base.suI=suI;base.suN=suN;base.suK=suK;base.suOk=false;base.nm='';base.kp=keeper.n;base.kpStandIn=standIn;
    if(legal===1)base.bwhy=bwhy;
+   // owner 2026-11-28 "Pacer be dangerous then spin": batters see spin well in the powerplay (field up, hard new ball), so some spin wickets there are survived
+   if(out&&out.how!=='ro'&&B.sp&&ph==='pp'&&resR()<TUNE.spPPsafe){out=null;res={r:0}}
    if(out){wk++;const f=out.f;if(out.how!=='ro')B.w++;
     P.out=out.how==='b'?'b '+B.n:out.how==='lbw'?'lbw b '+B.n:out.how==='st'?'st \u2020'+keeper.n+' b '+B.n:out.how==='ro'?'run out ('+f.n+')':(f.pos==='keeper'?'c \u2020':'c ')+f.n+' b '+B.n;
     base.pb=partBalls+1;if(suK)base.suOk=true;ev.push({...base,k:'W',how:out.how,fl:f?f.n:keeper.n,fpos:f?f.pos:'keeper',br:P.r,bb:P.b,bf:B.w+'-'+B.r,sc:runs+'/'+wk});(bowlerMemory[pp.n]||(bowlerMemory[pp.n]={}))[B.n]={lastLine:line,lastRuns:0,lastLength:len,lastVariation:vr};(batterMemory[pp.n]||(batterMemory[pp.n]={}))[B.n]??={};batterMemory[pp.n][B.n][pattern]=(batterMemory[pp.n][B.n][pattern]||0)+1;partRuns=0;partBalls=0;st=next++;if(wk===10)break;walk(st,'wkt',o,legal);Object.keys(setupStates).forEach(k=>delete setupStates[k]);continue}
@@ -4742,6 +4765,8 @@ function crest(name,sz){sz=sz||40;const c=tcol(name);return`<svg class="crest" w
 // ---------- persistent state ----------
 let BUDGET=clamp(+LSget('cricBudget3',1000)||1000,100,5000);
 let SET=(()=>{const s=LSget('cricSet3',null);return s&&[5,10,20,50].includes(s.overs)&&[1,2].includes(s.rounds)?s:{overs:20,rounds:1}})();
+// owner 2026-11-28: "Make new physics engine as default" (a player who picked Classic keeps it)
+if(SET.phys===undefined)SET.phys=true;
 const cleanIds=a=>(Array.isArray(a)?a:[]).slice(0,11).map(n=>byN[n]?n:'').concat(Array(11).fill('')).slice(0,11);
 let teams=[];try{const a=JSON.parse(localStorage.getItem('cricTeams2')||'[]');teams=(Array.isArray(a)?a:[]).filter(t=>t&&Array.isArray(t.ids)).map(t=>({name:String(t.name==null?'Team':t.name).slice(0,40),ids:cleanIds(t.ids)}))}catch{}
 let myTeam=(()=>{const t=LSget('cricMyTeam3',null);return t&&Array.isArray(t.ids)?{name:String(t.name||'My Team').slice(0,40),ids:cleanIds(t.ids)}:{name:'My Team',ids:Array(11).fill('')}})();
@@ -5061,7 +5086,7 @@ function readyList(){const L=[],used=new Set();const add=(name,ids,owner,ownerId
 function fxSetup(){
  if(isGuest())return`<div class="pg" style="grid-template-columns:1fr"><section class="pnl"><div class="ph"><h2>Waiting for the host</h2></div><div class="pb ctr"><p style="font-size:18px;margin:0">The host starts the tournament once every squad (15-25) is ready.</p><p class="mu" style="margin:0">Your squad: <b>${esc(mySquad.name)}</b> &middot; ${cnt(mySquad)}/25 players &middot; ${roomSquadReady(mySquad)?'ready':'need 15-25'}</p><button class="btn" data-act="nav" data-a="squad">Open my squad</button></div></section></div>`;
  const ent=allEntrants(),rd=ent.filter(x=>x.ok).length;
- const left=`<div class="col"><label class="fl">Format<select class="dd" data-in="overs">${[[20,'T20 &middot; 20 overs'],[10,'T10 &middot; 10 overs'],[50,'ODI &middot; 50 overs'],[5,'Blitz &middot; 5 overs']].map(([v,l])=>`<option value="${v}" ${SET.overs===v?'selected':''}>${l}</option>`).join('')}</select></label><label class="fl">Scoring level<select class="dd" data-in="level">${[['intl','International &middot; 160-180 a side'],['ipl','IPL &middot; 200-240 a side']].map(([v,l])=>`<option value="${v}" ${(SET.level||'intl')===v?'selected':''}>${l}</option>`).join('')}</select></label><label class="fl">Batting engine<select class="dd" data-in="physBat"><option value="0" ${SET.phys?'':'selected'}>Classic</option><option value="1" ${SET.phys?'selected':''}>Physics (new): bat meets ball</option></select></label>
+ const left=`<div class="col"><label class="fl">Format<select class="dd" data-in="overs">${[[20,'T20 &middot; 20 overs'],[10,'T10 &middot; 10 overs'],[50,'ODI &middot; 50 overs'],[5,'Blitz &middot; 5 overs']].map(([v,l])=>`<option value="${v}" ${SET.overs===v?'selected':''}>${l}</option>`).join('')}</select></label><label class="fl">Scoring level<select class="dd" data-in="level">${[['intl','International &middot; 160-180 a side'],['ipl','IPL &middot; 200-240 a side']].map(([v,l])=>`<option value="${v}" ${(SET.level||'intl')===v?'selected':''}>${l}</option>`).join('')}</select></label><label class="fl">Batting engine<select class="dd" data-in="physBat"><option value="1" ${SET.phys?'selected':''}>Physics: bat meets ball</option><option value="0" ${SET.phys?'':'selected'}>Classic (old)</option></select></label>
   <label class="fl">Rounds<select class="dd" data-in="rounds"><option value="1" ${SET.rounds===1?'selected':''}>Single round robin</option><option value="2" ${SET.rounds===2?'selected':''}>Double round robin</option></select></label>
   <label class="fl">Seed<div class="seedrow"><input class="inp" id="seedIn" data-in="seed" maxlength="40" placeholder="Blank = random seed" value="${esc(S.seedIn)}"><button class="btn" data-act="randSeed">Random</button></div></label>
   <p class="mu sm" style="margin:0">A seed replays the exact same tournament for friends who use the same squads, format and rounds.</p>
