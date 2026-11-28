@@ -637,7 +637,7 @@ API.supported=true;
 
 // ---------------------------------------------------------------- constants and helpers
 const PI=Math.PI,SZ=20.12,STRK=19.3,GC=10.06,RR=66;
-const clamp=(v,a,b)=>v<a?a:v>b?b:v,lerp=(a,b,u)=>a+(b-a)*u,cl01=u=>u<0?0:u>1?1:u,sm=u=>{u=cl01(u);return u*u*(3-2*u)};
+const clamp=(v,a,b)=>v<a?a:v>b?b:v,lerp=(a,b,u)=>a+(b-a)*u,cl01=u=>u<0?0:u>1?1:u,sm=u=>{u=cl01(u);return u*u*(3-2*u)},sm5=u=>{u=cl01(u);return u*u*u*(10+u*(-15+6*u))};
 const eio=u=>{u=cl01(u);return u<.5?4*u*u*u:1-Math.pow(-2*u+2,3)/2};
 const rnd=(a,b)=>a+Math.random()*(b-a),pick=a=>a[Math.floor(Math.random()*a.length)];
 const V=(x,y,z)=>new T.Vector3(x||0,y||0,z||0);
@@ -1104,7 +1104,7 @@ function strikerPoseAt(pl,t,out){
 function makeDrivenBatKeys(pl){return shotKeys(pl.shot)}
 const KT={T:-.34,P:-.13,C:0,F1:.17,F2:.48};
 const shotCache={};
-function shotKeys(k){if(shotCache[k])return shotCache[k];let d=SHOTS[k]||SHOTS.defF;if(k==='helicopter')d=Object.assign({},SHOTS.slog,{P:Object.assign({},SHOTS.slog.P,{py:1.15,cy:.9}),C:Object.assign({},SHOTS.slog.C,{py:1.35,lh:[.18,1.65,.2],rh:[-.2,1.85,1.57]})});else if(k==='switchhit')d=Object.assign({},SHOTS.rsweep,{T:TRB,P:Object.assign({},SHOTS.rsweep.P,{py:-.55,cy:-.5}),C:Object.assign({},SHOTS.rsweep.C,{py:-.8,cy:-.65})});else if(k==='paddlesweep')d=Object.assign({},SHOTS.sweep,{P:Object.assign({},SHOTS.sweep.P,{p:[.12,.44,.05],pp:.45}),C:Object.assign({},SHOTS.sweep.C,{p:[.1,.42,.05],lh:[.62,.46,.2]})});else if(k==='backaway')d=Object.assign({},SHOTS.cut,{P:Object.assign({},SHOTS.cut.P,{p:[-.48,.98,.25],rf:[-.65,.08,.42]})});else if(k==='walkacross')d=Object.assign({},SHOTS.flick,{P:Object.assign({},SHOTS.flick.P,{lf:[1,.08,.1],p:[.65,.85,.03]})});else if(k==='fallpull')d=Object.assign({},SHOTS.pull,{P:Object.assign({},SHOTS.pull.P,{p:[-.38,.68,.05],pp:.5})});let cur=Object.assign({},ST);const keys=[[-9,mk(cur)],[-.62,mk(cur)]];
+function shotKeys(k){if(shotCache[k])return shotCache[k];let d=SHOTS[k]||SHOTS.defF;if(k==='helicopter')d=Object.assign({},SHOTS.slog,{P:Object.assign({},SHOTS.slog.P,{py:1.15,cy:.9}),C:Object.assign({},SHOTS.slog.C,{py:1.35,lh:[.18,1.65,.2],rh:[-.2,1.85,1.57]})});else if(k==='switchhit')d=Object.assign({},SHOTS.rsweep,{T:TRB,P:Object.assign({},SHOTS.rsweep.P,{py:-.55,cy:-.5}),C:Object.assign({},SHOTS.rsweep.C,{py:-.8,cy:-.65})});else if(k==='paddlesweep')d=Object.assign({},SHOTS.sweep,{P:Object.assign({},SHOTS.sweep.P,{p:[.12,.44,.05],pp:.45}),C:Object.assign({},SHOTS.sweep.C,{p:[.1,.42,.05],lh:[.62,.46,.2]})});else if(k==='backaway')d=Object.assign({},SHOTS.cut,{P:Object.assign({},SHOTS.cut.P,{p:[-.48,.98,.25],rf:[-.65,.08,.42]})});else if(k==='walkacross')d=Object.assign({},SHOTS.flick,{P:Object.assign({},SHOTS.flick.P,{lf:[1,.08,.1],p:[.65,.85,.03]})});else if(k==='fallpull')d=Object.assign({},SHOTS.pull,{P:Object.assign({},SHOTS.pull.P,{p:[-.38,.68,.05],pp:.5})});let cur=Object.assign({},ST);const keys=[[-9,mk(cur)],[d.pre?-1.1:-.62,mk(cur)]]; // keys must stay in time order: pre-keyed shots (step-out) start at -.95
  const add=(t,o)=>{cur=Object.assign({},cur,o);keys.push([t,mk(cur)])};
  if(d.pre){add(-.95,d.T);d.pre.forEach(([t,o])=>add(t,o))}else add(KT.T,d.T);
  ['P','C','F1','F2'].forEach(n=>add(KT[n],d[n]));add(1.05,{});return shotCache[k]=keys}
@@ -1597,7 +1597,10 @@ function buildPlan(ev,opts){
    Q.y=.036;
    const d=Q.distanceTo(C);let tq;
    if(ev.air){const T1=Number.isFinite(phyTime)?phyTime:(.6+d/22);addSeg(pl,{t0:tC,t1:tC+T1,kind:'arc',a:C.clone(),b:Q.clone(),h:Math.min(12,3+d*.18)});tq=tC+T1;pl.big=1}
-   else{const T1=Number.isFinite(phyTime)?phyTime:(.45+d/(fielded?21:17));addSeg(pl,{t0:tC,t1:tC+T1,kind:'roll',a:C.clone(),b:Q.clone(),h:.1});tq=tC+T1}
+   else{const T1=Number.isFinite(phyTime)?phyTime:(.45+d/(fielded?21:17));
+    // If the fielder needs longer than the roll, the ball keeps creeping toward the pickup point (same start speed, a slow tail plus a ~0.6 m/s creep, lw) instead of lying still.
+    const reach0=F.distanceTo(Q),tArr0=Math.max(tC+T1,tC+.25+Math.max(Math.sqrt(5.78*reach0/7),1.875*reach0/7.0));let T2=T1,pw=2,lw=0;if(tArr0>tC+T1+.3){T2=tArr0-tC;lw=Math.min(.5,.6*T2/Math.max(1,d));pw=clamp((2*T2/T1-lw)/(1-lw),1.2,4)}
+    addSeg(pl,{t0:tC,t1:tC+T2,kind:'roll',a:C.clone(),b:Q.clone(),h:.1,pw,lw});tq=tC+T2}
    const reach=F.distanceTo(Q),needRun=Math.max(Math.sqrt(5.78*reach/7),1.875*reach/7.0),tArr=Math.max(tq,tC+.25+needRun);
    if(tArr>tq+.05)addSeg(pl,{t0:tq,t1:tArr,kind:'stay',a:Q.clone()});
    const own=fi>=0?fi:'K';pl.dest=Q.clone();if(fi>=0)pl.inv={i:fi,act:'pick',to:V(Q.x,0,Q.z),arrive:tArr,start:tC+.22};
@@ -1673,7 +1676,7 @@ function segPos(s,t,o){const u=cl01((t-s.t0)/(s.t1-s.t0));
  if(s.kind==='stay')return s.a?o.copy(s.a):o;
  if(s.kind==='hand'||!s.a||!s.b)return o; // held balls are placed by the holder; never interpolate a segment without both ends
  if(s.kind==='arc'){o.lerpVectors(s.a,s.b,u);if(s.rise)o.y=s.a.y+(s.b.y-s.a.y)*(2*u-u*u);o.y+=s.h*4*u*(1-u);if(s.sw)o.x+=s.sw*(u*u*u-u)/.385;return o}
- const e=s.kind==='roll'?2*u-u*u:1-(1-u)*(1-u);o.lerpVectors(s.a,s.b,e);const y0=Math.max(.036,s.a.y);o.y=.036+(y0-.036)*Math.max(0,1-u*5)+Math.abs(Math.sin(u*PI*3))*s.h*(1-u);return o}
+ const e=s.kind==='roll'?(s.pw&&s.pw!==2?(1-(s.lw||0))*(1-Math.pow(1-u,s.pw))+(s.lw||0)*u:2*u-u*u):1-(1-u)*(1-u);o.lerpVectors(s.a,s.b,e);const y0=Math.max(.036,s.a.y);o.y=.036+(y0-.036)*Math.max(0,1-u*5)+Math.abs(Math.sin(u*PI*3))*s.h*(1-u);return o}
 const PS=new Float32Array(N),PR=new Float32Array(N),PQ=new Float32Array(N),PB_A=new Float32Array(N),PB_B=new Float32Array(N);
 function resetFigs(snap){for(const f of W.figs.concat(W.fans||[])){f.snap=snap!==false;f._runner=false;f._wasRunner=false;f._locSpeed=0;f._locAX=f._locAZ=f._locBX=f._locBZ=null;if(f._locGround){f._locGround[0]=f._locGround[1]=false}if(f._batGround){f._batGround[0]=f._batGround[1]=false}if(f._fieldStance){f._fieldStance[0]=f._fieldStance[1]=true}f._batPlan=null;f._blending=false;f._poseReady=false}
  if(W.fansGroup)W.fansGroup.visible=false;if(W.fanBall)W.fanBall.visible=false;if(W.fireworks)W.fireworks.visible=false}
@@ -1689,6 +1692,10 @@ function yawTo(f,x,z){const p=f.root.position,dx=x-p.x,dz=z-p.z;return dx*dx+dz*
 function smoothYaw(f,ty,dt){if(f.snap||!(dt>0))f.setYaw(ty);else{let d=((ty-f.heading+PI)%(2*PI)+2*PI)%(2*PI)-PI;const mx=4.2*dt;if(Math.abs(d)>mx)d=Math.sign(d)*mx;else d*=1-Math.exp(-10*dt);f.setYaw(f.heading+d)}}
 function faceTo(f,x,z,dt){smoothYaw(f,yawTo(f,x,z),dt)}
 function handsTo(f,P,w,spread,blend){const l=f.toLocal(w,tv6),u=blend==null?1:cl01(blend);P[25]=0;P[19]=lerp(P[19],l.x+spread,u);P[20]=lerp(P[20],l.y,u);P[21]=lerp(P[21],l.z,u);P[22]=lerp(P[22],l.x-spread,u);P[23]=lerp(P[23],l.y,u);P[24]=lerp(P[24],l.z,u)}
+// Keeper: gloves go exactly to the ball (channels 19-29); body channels keep their smoothing so the torso never snaps.
+function keeperDirect(f,P,dt){if(!f._poseReady||!(dt>0)){applyDirect(f,P);return}setPose(f,P,dt);for(let i=19;i<N;i++)f.P[i]=P[i];f.apply(f.P)}
+// Catch hop height changes at most 2.2 m/s, so a fielder who stops running under a high ball does not pop upward in one frame.
+function hopLimit(f,target,t,dt){const live=f._hopAt!=null&&t>f._hopAt&&t-f._hopAt<=.11,prev=live?f._hop:0,h=dt>0?prev+clamp(target-prev,-2.2*dt,2.2*dt):target;f._hop=h;f._hopAt=t;return h}
 function applyDirect(f,P){f.P.set(P);f.snap=false;f._poseGoal||(f._poseGoal=new Float32Array(N));f._poseGoal.set(P);f._poseReady=true;f._blending=false;f._wasRunner=false;f.apply(f.P)}
 const PAV=V(-46,0,46),bw=V(),bw2=V(),bw3=V();
 function figHolder(pl,s){return s.fig==='K'?W.keeper:s.fig==='B'?W.bowler:W.field[s.fig]}
@@ -2006,7 +2013,7 @@ function updateWorld(pl,t,dt){
   const kSig=pl.keepSignature||{crouch:0,sway:1};
   const kTgtX=pl.keeperTarget?pl.keeperTarget.x:(pl.C?pl.C.x:0);
   const kTrack=!pl.ms&&pl.C&&(pl.keeperTake||pl.keeperCatch||Math.abs(pl.C.x-kp.x)>.2);
-  const kShift=kTrack?clamp(kTgtX-kp.x,-1.4,1.4)*sm((t-(tC-.35))/.3):0;
+  const kD=kTrack?clamp(kTgtX-kp.x,-1.4,1.4):0,kShift=kD?kD*sm5((t-(tC-.45))/(.32+.16*Math.abs(kD))):0; // smooth, distance-scaled shuffle (no acceleration step)
   K.pos(kp.x+kShift,0,kp.z);K.setYaw(PI); // keeper shuffles toward the line of the ball and faces the pitch
   const rise=pl.ms?1:sm((t-(pl.tB||pl.tRel+.4*(tC-pl.tRel)))/.25);plerp(PS,FP.kcrouch,FP.kup,rise);
   PS[1]+=kSig.crouch;if(!pl.ms&&t<tC){const tap=Math.max(0,Math.sin(t*7*kSig.sway))*sm((tC-t)/.3);PS[19]+=.04*tap;PS[22]-=.04*tap}
@@ -2023,13 +2030,13 @@ function updateWorld(pl,t,dt){
   if(seg&&seg.kind==='hand'&&seg.fig==='K'){
    K.root.updateMatrixWorld();
    if(pl.stump){
-    if(t<pl.stump-.16){handsTo(K,PS,pl.keeperTarget||bw2.set(0,.75,SZ+.35),.05);if(pl.keeperTake&&Math.abs(t-pl.keeperTake)<=.08)kDirect=true}
+    if(t<pl.stump-.40){handsTo(K,PS,pl.keeperTarget||bw2.set(0,.75,SZ+.35),.05);if(pl.keeperTake&&Math.abs(t-pl.keeperTake)<=.08)kDirect=true}
     else if(t<pl.stump+.32){
-     const lu=sm((t-(pl.stump-.16))/.12);
-     K.pos(lerp(kp.x+kShift,0,lu),0,lerp(kp.z,SZ+.56,lu));K.setYaw(PI);
+     const lu=sm5((t-(pl.stump-.40))/.36),kx0=kp.x+kShift;
+     K.pos(lerp(kx0,kx0*.35,lu),0,lerp(kp.z,SZ+.56,lu));K.setYaw(PI);
      plerp(PS,PS,FP.kstump,lu);K.root.updateMatrixWorld();
      handsTo(K,PS,bw2.set(0,.65,SZ),.05);kDirect=Math.abs(t-pl.stump)<=.08;
-    }else{K.pos(0,0,SZ+.56);K.setYaw(PI);plerp(PS,FP.kstump,FP.appeal,sm((t-(pl.stump+.32))/.25))}
+    }else{K.pos((kp.x+kShift)*.35,0,SZ+.56);K.setYaw(PI);plerp(PS,FP.kstump,FP.appeal,sm((t-(pl.stump+.32))/.25))}
    }else if(pl.runOut&&pl.runOut.end===1&&!pl.runOut.direct){
     const rb=pl.keeperTake?sm((t-pl.keeperTake)/.16):1;
     handsTo(K,PS,bw2.set(0,.62,SZ),.05,rb);PS[4]=lerp(PS[4],.55,rb);
@@ -2058,7 +2065,7 @@ function updateWorld(pl,t,dt){
    kDirect=false;
   }
   if(pl.ms)PS.set(FP.stand);
-  if(kDirect)applyDirect(K,PS);else setPose(K,PS,dt)}
+  if(kDirect)keeperDirect(K,PS,dt);else setPose(K,PS,dt)}
  // ---- fielders
   const toS=bw;for(let i=0;i<W.field.length;i++){const f=W.field[i],b0=pl.F0[i];f.setMirror(false);f._runner=false;f._locSpeed=0;f._fastTrack=false;
    const walkDist=(sp?1.0:1.5)+.35*(ctx.pressure||0),walkStart=Math.max(.02,pl.tRel-(sp?1.25:1.65)),walkEnd=pl.tRel-(sp?.15:.25);
@@ -2096,7 +2103,7 @@ function updateWorld(pl,t,dt){
         const u=clamp((t-iv.arrive)/(iv.diveDur||1.4),0,1),travel=(iv.diveDist||1.65)*sm(u*1.28),pose=sm(u/.22)*(1-sm((u-.72)/.28));
         f.pos(iv.diveTakeoff.x+iv.diveDir.x*travel,0,iv.diveTakeoff.z+iv.diveDir.z*travel);fYaw=Math.atan2(iv.diveDir.x,iv.diveDir.z);
         plerp(PS,FP.stand,FP.dive,pose);
-        if(pl.catchT&&t>=pl.catchT-.24&&t<=pl.catchT+.12){const tb=t<pl.catchT?ball:(iv.catchQ||ball);const cb=sm((t-(pl.catchT-.24))/.18)*(1-sm((t-(pl.catchT+.05))/.07));if(tb.y>.75)PS[1]+=clamp(tb.y-.75,0,.35)*cb;f.root.updateMatrixWorld();handsTo(f,PS,tb,.05,cb)}
+        if(pl.catchT&&t>=pl.catchT-.24&&t<=pl.catchT+.12){const tb=t<pl.catchT?ball:(iv.catchQ||ball);const cb=sm((t-(pl.catchT-.24))/.18)*(1-sm((t-(pl.catchT+.05))/.07));PS[1]+=hopLimit(f,tb.y>.75?clamp(tb.y-.75,0,.35)*cb:0,t,dt);f.root.updateMatrixWorld();handsTo(f,PS,tb,.05,cb)}
         fDirect=true;
        }else{
         const u=clamp((t-iv.arrive+.1)/1.6,0,1),travel=sm(u),pose=sm(u/.12)*(1-sm((u-.72)/.28));plerp(PS,FP.stand,FP.dive,pose);const fw=tv1.set(Math.sin(f.heading),0,Math.cos(f.heading));f.root.position.addScaledVector(fw,1.6*travel);
@@ -2106,7 +2113,7 @@ function updateWorld(pl,t,dt){
        PS.set(basePose);
       }
       if(pl.catchT&&(a!=='watch'&&a!=='pick'&&a!=='chase')){
-       if(a!=='dive'&&t>=pl.catchT-.28&&t<=pl.catchT+.14){const tb=t<pl.catchT?ball:(iv.catchQ||ball);const cb=sm((t-(pl.catchT-.28))/.20)*(1-sm((t-(pl.catchT+.06))/.08));const hop=clamp(tb.y-1.85,0,.45)*cb;if(hop>0){PS[1]+=hop;PS[12]+=hop;PS[16]+=hop}smoothYaw(f,fYaw,dt);f.root.updateMatrixWorld();handsTo(f,PS,tb,.05,cb);if(Math.abs(t-pl.catchT)<=.12)f._fastTrack=true}
+       if(a!=='dive'&&t>=pl.catchT-.28&&t<=pl.catchT+.14){const tb=t<pl.catchT?ball:(iv.catchQ||ball);const cb=sm((t-(pl.catchT-.28))/.20)*(1-sm((t-(pl.catchT+.06))/.08));const hop=hopLimit(f,clamp(tb.y-1.85,0,.45)*cb,t,dt);if(hop>0){PS[1]+=hop;PS[12]+=hop;PS[16]+=hop}smoothYaw(f,fYaw,dt);f.root.updateMatrixWorld();handsTo(f,PS,tb,.05,cb);if(Math.abs(t-pl.catchT)<=.12)f._fastTrack=true}
        if(a==='crelay'&&pl.relay&&t>pl.catchT){
         const rly=pl.relay,uR=clamp((t-pl.catchT)/(rly.throwAt-pl.catchT),0,1),inward=tv1.set(-iv.to.x,0,GC-iv.to.z).normalize();
         const sU=Math.sin(uR*PI),stepOut=sU*sU*.28;
@@ -5480,7 +5487,7 @@ function hlCue(tok,e,name,info){if(!HL||HL.tok!==tok)return;
  else if(name==='done'){const r=$id('hlRep');if(r)r.hidden=true}}
 async function hlBall(e,tok){const m=HL.m,g=GL();HL.cur=e;HL.posted=null;
  const b=$id('hlBan');if(b)b.classList.remove('show');const r=$id('hlRep');if(r)r.hidden=true;
- if(e.k==='IN'){say(`${e.bat||'New batter'} walks to the crease`,'');const b=$id('hlBan'),season=byN[e.bat]&&agg().bat.get(e.bat),stats=season?`TOURNAMENT · ${season.runs} RUNS · ${season.inns} INNINGS · AVG ${season.outs?(season.runs/season.outs).toFixed(1):'--'} · SR ${season.balls?(season.runs*100/season.balls).toFixed(0):'--'}`:`BATTING POSITION ${Number.isFinite(e.pos)?e.pos:'--'} · NEW TO THE TOURNAMENT`;if(b){b.style.setProperty('--bc','#1e8b58');b.style.setProperty('--bc2','#10452d');b.className='ban walkin';b.innerHTML=`<b>NEW BATTER</b><small>${esc(e.bat||'Batter')} walks in</small><em>${esc(stats)}</em>`;requestAnimationFrame(()=>b.classList.add('show'));clearTimeout(HL.banT);HL.banT=setTimeout(()=>b.classList.remove('show'),3500)}if(g&&typeof g.playScene==='function'){try{await g.playScene('walkin',{bp:e.bp,bat:e.bat,color:tcol(e.team),batColor:tcol(e.team)})}catch(err){console.warn('walk-in scene failed',err)}}else if(HL&&HL.tok===tok)await hlWait(1000/HL.speed,tok);return}
+ if(e.k==='IN'){say(`${e.bat||'New batter'} walks to the crease`,'');const b=$id('hlBan'),season=byN[e.bat]&&agg().bat.get(e.bat),stats=season?`TOURNAMENT · ${season.runs} RUNS · ${season.inns} INNINGS · AVG ${season.outs?(season.runs/season.outs).toFixed(1):'--'} · SR ${season.balls?(season.runs*100/season.balls).toFixed(0):'--'}`:`BATTING POSITION ${Number.isFinite(e.pos)?e.pos+1:'--'} · NEW TO THE TOURNAMENT`;if(b){b.style.setProperty('--bc','#1e8b58');b.style.setProperty('--bc2','#10452d');b.className='ban walkin';b.innerHTML=`<b>NEW BATTER</b><small>${esc(e.bat||'Batter')} walks in</small><em>${esc(stats)}</em>`;requestAnimationFrame(()=>b.classList.add('show'));clearTimeout(HL.banT);HL.banT=setTimeout(()=>b.classList.remove('show'),3500)}if(g&&typeof g.playScene==='function'){try{await g.playScene('walkin',{bp:e.bp,bat:e.bat,color:tcol(e.team),batColor:tcol(e.team)})}catch(err){console.warn('walk-in scene failed',err)}}else if(HL&&HL.tok===tok)await hlWait(1000/HL.speed,tok);return}
  setSb(e,false);say(caption(e,false),`Over ${ovTxt(e.ov)} · ${e.bowl} to ${e.bat}`);hlMomUI();
  const bat=e.team,fld=bat===m.A.name?m.B.name:m.A.name,t0=Date.now();
  if(e.su&&e.suI&&!e.suK&&typeof dirCaption==='function'){const dc=dirCaption(e);if(dc)say(dc)}
