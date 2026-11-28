@@ -4746,7 +4746,7 @@ const GL=()=>window.CricketGL&&window.CricketGL.supported?window.CricketGL:null;
 const hasRoom=()=>typeof Room!=='undefined';
 const inRoom=()=>hasRoom()&&!!Room.code;
 const isGuest=()=>inRoom()&&!Room.isHost;
-const isHost=()=>inRoom()&&Room.isHost;
+const isHost=()=>(inRoom()&&Room.isHost)||soloOn();
 function urand(str){let h=2166136261;for(const c of String(str)){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}let a=h>>>0;return()=>{a=(a+0x6D2B79F5)|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 const cap1=s=>String(s||'').replace(/^./,c=>c.toUpperCase());
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -4877,12 +4877,18 @@ function teamsChanged(t){if(t===mySquad){saveMySquad();RM.submitted=null;RM.note
 
 // ---------- tournament state ----------
 let TOUR=null;
+const soloOn=()=>!inRoom()&&!!TOUR&&TOUR.solo===true;
 function buildTour(seed,overs,rounds,list,st,keep){
  const ok=list.map(t=>({name:t.name,p:t.ids.map(n=>byN[n]).filter(Boolean)}));
  // a saved tournament keeps the level and batting engine it was started with (owner 2026-11-28: play 2 matches today, the rest later)
  const level=(keep&&keep.level?keep.level:SET&&SET.level)==='ipl'?'ipl':'intl',physicsBat=keep&&typeof keep.phys==='boolean'?keep.phys:!!(SET&&SET.phys),res=runTournament(ok,seed,overs,rounds,{level,physicsBat});res.physicsBat=physicsBat;res.level=level;res.seed=seed;
  return{seed,overs,rounds,teams:list.map(t=>({name:t.name,ids:t.ids.slice()})),res,ms:res.ms,st:st&&st.length===res.ms.length?st.slice():res.ms.map(()=>'u')}}
-const saveTour=()=>{if(TOUR&&!TOUR.isRoom)LSset('cricTour3',{seed:TOUR.seed,overs:TOUR.overs,rounds:TOUR.rounds,teams:TOUR.teams,st:TOUR.st,level:TOUR.res&&TOUR.res.level,phys:TOUR.res&&TOUR.res.physicsBat})};
+const MPKEYS=['fi','xiA','xiB','impA','impB','pitch','mode','tossWinner','batFirst','inj','manual','outA','outB'];
+const slimMp=()=>{const o={};Object.keys(TOUR.mp||{}).forEach(k=>{const m=TOUR.mp[k],c={};MPKEYS.forEach(x=>{if(m[x]!==undefined)c[x]=m[x]});o[k]=c});return o};
+// Room host: the whole tournament is saved in cricRoomTour1 so it can be resumed later (same seed + same XI choices = same results).
+const saveTour=()=>{if(RM.resuming)return;
+ if(TOUR&&TOUR.isRoom&&!TOUR.solo&&inRoom()&&Room.isHost){LSset('cricRoomTour1',{v:1,seed:TOUR.seed,overs:TOUR.overs,rounds:TOUR.rounds,level:TOUR.level,phys:!!(TOUR.plan&&TOUR.plan.opts&&TOUR.plan.opts.physicsBat),host:myOwner(),teams:TOUR.squads.map(q=>({name:q.name,ids:q.ids,owner:q.owner||'',ownerId:q.ownerId||''})),st:TOUR.st,mp:slimMp()});return}
+ if(TOUR&&!TOUR.isRoom)LSset('cricTour3',{seed:TOUR.seed,overs:TOUR.overs,rounds:TOUR.rounds,teams:TOUR.teams,st:TOUR.st,level:TOUR.res&&TOUR.res.level,phys:TOUR.res&&TOUR.res.physicsBat})};
 try{const s=LSget('cricTour3',null);if(s&&Array.isArray(s.teams)&&s.teams.length>=2&&[5,10,20,50].includes(s.overs)&&[1,2].includes(s.rounds)){const list=s.teams.filter(t=>t&&Array.isArray(t.ids)&&t.ids.length===11&&t.ids.every(n=>byN[n]));if(list.length===s.teams.length)TOUR=buildTour(String(s.seed),s.overs,s.rounds,list,(s.st||[]).map(x=>x==='r'||x==='h'?x:'u'),{level:s.level,phys:typeof s.phys==='boolean'?s.phys:false})}}catch(e){console.warn('saved tournament not restored',e);TOUR=null}
 const nLeague=()=>{const k=TOUR.ms.findIndex(m=>!/^League/.test(m.label));return k<0?TOUR.ms.length:k};
 const leagueDone=()=>{const n=nLeague();for(let i=0;i<n;i++)if(TOUR.st[i]!=='r')return false;return true};
@@ -5115,7 +5121,7 @@ function buildRoomTour(m){
  return{isRoom:true,inj:typeof injuryNew==='function'?injuryNew():null,seed:m.seed,overs:m.overs,rounds:m.rounds,level,plan,squads:m.teams.map(t=>({name:t.name,ids:t.ids.slice(),owner:t.owner||'',ownerId:t.ownerId||''})),teams:m.teams.map(t=>({name:t.name,ids:t.ids.slice()})),ms,st:plan.fixtures.map(()=>'u')}
 }
 function applyTour(m){if(HL)closePlayer(true);try{const roomMode=inRoom()||m.teams.some(t=>t.ids.length>11);TOUR=roomMode?buildRoomTour(m):buildTour(m.seed,m.overs,m.rounds,m.teams.map(t=>({name:t.name,ids:t.ids})))}catch(e){console.error(e);toast('Could not build that tournament',true);return}
- RM.prep=null;RM.xiDraft=null;saveTour();S.confirmOff=false;S.cm=null;S.seedIn='';toast('Tournament ready: '+TOUR.ms.length+' matches');
+ RM.prep=null;RM.xiDraft=null;RM.revUpto=0;saveTour();S.confirmOff=false;S.cm=null;S.seedIn='';toast('Tournament ready: '+TOUR.ms.length+' matches');
  if(TOUR.isRoom){ensurePrep(0);if(isHost())sendPrep();go('xi')}else go('fixtures')}
 function sendReveal(){if(!isHost()||!TOUR)return;let u=0;while(u<TOUR.st.length&&TOUR.st[u]==='r')u++;if(u>(RM.lastUpto||0)||u===TOUR.st.length){RM.lastUpto=u;Room.send({t:'reveal',upto:u})}}
 function revealMatch(i,quiet){if(!TOUR||TOUR.st[i]==='r')return;TOUR.st[i]='r';syncRoomKnockouts();saveTour();sendReveal();if(!quiet){chrome();if(S.page!=='title'&&!HL)refresh()}}
@@ -5626,8 +5632,10 @@ function injOutOf(sq){return sq&&TOUR&&TOUR.inj&&typeof injuredOf==='function'?i
 function injLeft(n){return TOUR&&TOUR.inj?TOUR.inj.out[n]|0:0}
 function fitIds(sq){if(!sq)return[];const out=injOutOf(sq);if(!out.length)return sq.ids;const f=sq.ids.filter(n=>!out.includes(n));return f.length>=11?f:sq.ids}
 function injNews(i){if(!TOUR||!TOUR.inj)return'';return TOUR.inj.log.filter(e=>e.i===i).map(e=>`<div class="imp-line inj-news">${esc(injuryText(e))} (${esc(e.team)})</div>`).join('')}
-function isMyRoomSquad(sq){if(!sq)return false;if(sq.ownerId)return sq.ownerId===Room.myId;return isHost()&&sq.name===mySquad.name}
-function isSideConnected(sq){if(!sq||!sq.ownerId)return false;return hasRoom()&&Room.members.some(m=>m.id===sq.ownerId)}
+function seatId(sq){if(!sq||!hasRoom())return'';const ms=Room.members;if(sq.ownerId&&(sq.ownerId===Room.myId||ms.some(x=>x.id===sq.ownerId)))return sq.ownerId;
+ if(sq.owner&&TOUR&&TOUR.squads){const m=ms.find(x=>x.name===sq.owner&&!TOUR.squads.some(o=>o!==sq&&o.ownerId===x.id));return m?m.id:''}return''}
+function isMyRoomSquad(sq){if(!sq)return false;if(sq.ownerId||sq.owner){const id=seatId(sq);return!!id&&id===Room.myId}return isHost()&&sq.name===mySquad.name}
+function isSideConnected(sq){return!!seatId(sq)}
 function matchSquads(fi){if(!TOUR||!TOUR.isRoom)return null;const m=TOUR.ms[fi];if(!m)return null;return{m,sqA:TOUR.squads.find(t=>t.name===m.A.name),sqB:TOUR.squads.find(t=>t.name===m.B.name)}}
 function seededTossWinner(fi){const seed=TOUR&&TOUR.plan?TOUR.plan.seed:(TOUR?TOUR.seed:'');return rng(seed+'|toss|'+fi)()<.5?'A':'B'}
 function clearTossTimers(){if(RM._tossTimer){clearTimeout(RM._tossTimer);RM._tossTimer=null}if(RM._tossTick){clearInterval(RM._tossTick);RM._tossTick=null}}
@@ -5640,7 +5648,8 @@ function sendPrep(){if(!isHost()||!RM.prep)return;Room.send({t:'matchPrep',fi:RM
 function ensureXIDraft(fi,sq,batsFirst){
  if(!sq)return null;
  if(!RM.xiDraft||RM.xiDraft.fi!==fi||RM.xiDraft.teamName!==sq.name){
-  const fit=fitIds(sq),xi=defaultXI(fit),impact=defaultImpact(fit,xi,batsFirst);
+  const fit=fitIds(sq);let xi=defaultXI(fit),impact=defaultImpact(fit,xi,batsFirst);
+  const sv=LSget('cricRoomXI1',null);if(sv&&sv.seed===TOUR.seed&&sv.fi===fi&&sv.teamName===sq.name&&Array.isArray(sv.xi)&&sv.xi.length<=11&&sv.xi.every(n=>sq.ids.includes(n)&&!injLeft(n))&&(!sv.impact||sq.ids.includes(sv.impact))){xi=sv.xi.slice();impact=sv.impact||''}
   RM.xiDraft={fi,teamName:sq.name,xi,impact,ready:false};
  }
  return RM.xiDraft;
@@ -5675,7 +5684,7 @@ ACT.rmTossPick=el=>{
 function onGuestToss(from,msg){
  if(!isHost()||!TOUR||!TOUR.isRoom)return;const fi=nextIdx();if(msg.fi!==fi)return;
  ensurePrep(fi);if(RM.prep.phase!=='toss')return;const ms=matchSquads(fi);if(!ms)return;
- const winSq=RM.prep.tossWinner==='A'?ms.sqA:ms.sqB;if(!winSq||winSq.ownerId!==from)return;
+ const winSq=RM.prep.tossWinner==='A'?ms.sqA:ms.sqB;if(!winSq||seatId(winSq)!==from)return;
  resolveToss(fi,msg.choice);
 }
 PAGES.xi=()=>{
@@ -5739,7 +5748,7 @@ PAGES.xi=()=>{
 };
 AFTER.xi=()=>syncTossTick();
 ACT.openXI=()=>{if(!TOUR||!TOUR.isRoom)return;const fi=nextIdx();if(fi<0||!known(fi)){toast('Reveal pending results first',true);return}ensurePrep(fi);if(isHost()){sendPrep();Room.send({t:'view',screen:'xi',match:fi,hl:null,playing:false})}go('xi')};
-function editXI(fn){const fi=nextIdx(),ms=matchSquads(fi);if(!ms||!RM.prep||RM.prep.phase!=='xi')return;const mine=isMyRoomSquad(ms.sqA)?'A':isMyRoomSquad(ms.sqB)?'B':null;if(!mine)return;const batsFirst=mine===RM.prep.batFirst,dr=ensureXIDraft(fi,mine==='A'?ms.sqA:ms.sqB,batsFirst);fn(dr);dr.ready=false;if(isHost()){RM.prep['ready'+mine]=false;sendPrep()}refresh()}
+function editXI(fn){const fi=nextIdx(),ms=matchSquads(fi);if(!ms||!RM.prep||RM.prep.phase!=='xi')return;const mine=isMyRoomSquad(ms.sqA)?'A':isMyRoomSquad(ms.sqB)?'B':null;if(!mine)return;const batsFirst=mine===RM.prep.batFirst,dr=ensureXIDraft(fi,mine==='A'?ms.sqA:ms.sqB,batsFirst);fn(dr);dr.ready=false;LSset('cricRoomXI1',{seed:TOUR.seed,fi,teamName:dr.teamName,xi:dr.xi,impact:dr.impact||''});if(isHost()){RM.prep['ready'+mine]=false;sendPrep()}refresh()}
 ACT.xiUp=el=>editXI(dr=>{const i=+el.dataset.a;if(i>0&&i<dr.xi.length)[dr.xi[i-1],dr.xi[i]]=[dr.xi[i],dr.xi[i-1]]});
 ACT.xiDn=el=>editXI(dr=>{const i=+el.dataset.a;if(i>=0&&i<dr.xi.length-1)[dr.xi[i+1],dr.xi[i]]=[dr.xi[i],dr.xi[i+1]]});
 ACT.xiRm=el=>editXI(dr=>{const i=dr.xi.indexOf(el.dataset.a);if(i>=0)dr.xi.splice(i,1)});
@@ -5772,7 +5781,7 @@ ACT.startRoomMatch=()=>launchRoomMatch(false);
 ACT.startRoomDefaults=()=>launchRoomMatch(true);
 function onGuestXI(from,msg){
  if(!isHost()||!TOUR||!TOUR.isRoom)return;const fi=nextIdx();if(msg.fi!==fi||!RM.prep||RM.prep.phase!=='xi')return;const ms=matchSquads(fi);if(!ms)return;
- const side=ms.sqA&&ms.sqA.ownerId===from?'A':ms.sqB&&ms.sqB.ownerId===from?'B':null;if(!side)return;
+ const side=ms.sqA&&seatId(ms.sqA)===from?'A':ms.sqB&&seatId(ms.sqB)===from?'B':null;if(!side)return;
  const sq=side==='A'?ms.sqA:ms.sqB,sqSet=new Set(sq.ids);
  if(!Array.isArray(msg.ids)||msg.ids.length!==11||new Set(msg.ids).size!==11||msg.ids.some(n=>!sqSet.has(n)))return;
  const imp=msg.impact||'',batsFirst=side===RM.prep.batFirst;
@@ -5781,12 +5790,14 @@ function onGuestXI(from,msg){
  ensurePrep(fi);RM.prep['xi'+side]=msg.ids.slice();RM.prep['imp'+side]=imp;RM.prep['ready'+side]=true;sendPrep();if(S.page==='xi')refresh();
 }
 function applyMatchPlay(m){
- if(!TOUR||!TOUR.isRoom||!TOUR.plan)return;const ms=matchSquads(m.fi);if(!ms||!ms.sqA||!ms.sqB)return;
+ if(!TOUR||!TOUR.isRoom||!TOUR.plan)return;let ms=matchSquads(m.fi);
+ if(ms&&(!ms.sqA||!ms.sqB)&&TOUR.plan.fixtures[m.fi]&&TOUR.plan.fixtures[m.fi].ko){for(let j=0;j<m.fi;j++)if(TOUR.st[j]!=='u')TOUR.st[j]='r';syncRoomKnockouts();ms=matchSquads(m.fi)}
+ if(!ms||!ms.sqA||!ms.sqB)return;
  const res=fixtureRun(m,ms);(TOUR.mp=TOUR.mp||{})[m.fi]={...m,injBefore:{A:injOutOf(ms.sqA),B:injOutOf(ms.sqB)}};
  TOUR.ms[m.fi]=res;if(TOUR.st[m.fi]==='u')TOUR.st[m.fi]='h';
  if(TOUR.inj&&typeof injuryAfterMatch==='function'&&!(TOUR.inj.done=TOUR.inj.done||{})[m.fi]&&(TOUR.inj.done[m.fi]=1))injuryAfterMatch(TOUR.inj,TOUR.plan.seed,m.fi,[{name:ms.sqA.name,squad:ms.sqA.ids,xi:m.xiA},{name:ms.sqB.name,squad:ms.sqB.ids,xi:m.xiB}],m.inj!==false);
- if(m.silent){saveTour();return}
- clearTossTimers();RM.prep=null;RM.xiDraft=null;saveTour();
+ if(m.silent){saveTour();if(RM.revUpto)applyReveal(RM.revUpto);return}
+ clearTossTimers();RM.prep=null;RM.xiDraft=null;saveTour();if(RM.revUpto)applyReveal(RM.revUpto);
  if(isHost()||RM.follow)openPlayer(m.fi,{gesture:isHost(),slave:!isHost(),mode:m.mode});else{chrome();if(S.page!=='title')refresh()}
 }
 
@@ -5842,7 +5853,7 @@ function impPause(tok){return new Promise(res=>{const fi=HL.mi,ms=matchSquads(fi
 function impDone(){const c=RM.imp;if(!c||!c.A||!c.B)return;clearInterval(c.timer);RM.imp=null;
  Room.send({t:'impSet',fi:c.fi,impA:c.A.sub,outA:c.A.out,impB:c.B.sub,outB:c.B.out});c.res()}
 function onGuestImp(from,msg){const c=RM.imp;if(!isHost()||!c||msg.fi!==c.fi)return;const ms=matchSquads(c.fi);if(!ms)return;
- const side=ms.sqA&&ms.sqA.ownerId===from?'A':ms.sqB&&ms.sqB.ownerId===from?'B':null;if(!side||c[side])return;
+ const side=ms.sqA&&seatId(ms.sqA)===from?'A':ms.sqB&&seatId(ms.sqB)===from?'B':null;if(!side||c[side])return;
  const info=impInfo(c.fi,side);c[side]=impCheck(info,msg.sub,msg.out).ok?{sub:msg.sub||'',out:msg.sub?msg.out:''}:impAuto(c.fi,side);impDone()}
 // every client: replay the match with the final choice; innings 1 is unchanged, so playback continues from the break
 function applyImpSet(m){clearInterval(RM._impTick);RM.impView=null;if(!TOUR||!TOUR.isRoom||!TOUR.mp||!TOUR.mp[m.fi])return;const ms=matchSquads(m.fi);if(!ms||!ms.sqA||!ms.sqB)return;
@@ -5850,6 +5861,41 @@ function applyImpSet(m){clearInterval(RM._impTick);RM.impView=null;if(!TOUR||!TO
  if(HL&&HL.mi===m.fi){HL.m=res;HL.high=pickHL(res,urand(TOUR.seed+':hl:'+m.fi));HL.list=HL.mode==='full'?[...res.i1.ev,...res.i2.ev]:HL.high;if(HL.phase==='impact')HL.phase='play';hlCard('')}}
 // ===== END manual impact =====
 
+// ===== Resume a saved room tournament (owner 2026-11-28) =====
+function loadRoomSave(){
+ const s=LSget('cricRoomTour1',null);
+ try{
+  if(!s||s.v!==1||typeof s.seed!=='string'||s.seed.length>40||![5,10,20,50].includes(s.overs)||![1,2].includes(s.rounds)||!Array.isArray(s.teams)||s.teams.length<2||s.teams.length>16)return null;
+  const teams=s.teams.map(t=>Room._team(t,true));if(teams.some(t=>!t||t.ids.length<11))return null;
+  const mp={};Object.keys(s.mp||{}).forEach(k=>{const m=Room.validate({...s.mp[k],t:'matchPlay',fi:+k,silent:true},true);if(m)mp[+k]=m});
+  const total=teams.length*(teams.length-1)/2*s.rounds+(teams.length>=4?3:1),played=Object.keys(mp).length;
+  return{seed:s.seed,overs:s.overs,rounds:s.rounds,level:s.level==='ipl'?'ipl':'intl',phys:s.phys===true,host:String(s.host||''),teams,mp,st:Array.isArray(s.st)?s.st.map(x=>x==='r'||x==='h'?x:'u'):[],total,played}}
+ catch(e){console.warn('saved room not read',e);return null}}
+ACT.resumeRoom=()=>{
+ if(!(inRoom()&&Room.isHost)||TOUR)return;const sv=loadRoomSave();if(!sv){toast('No saved room tournament',true);return}
+ const hostName=myOwner(),mem=Room.members;
+ const teams=sv.teams.map(t=>{const o={name:t.name,ids:t.ids.slice(),owner:t.owner||'',ownerId:''};
+  if(o.owner&&o.owner===sv.host){o.owner=hostName;o.ownerId=Room.myId}
+  else if(o.owner){const m=mem.find(x=>!x.host&&x.name===o.owner);if(m)o.ownerId=m.id}
+  return o});
+ RM.resuming=true;RM.lastUpto=0;
+ try{
+  if(!Room.send({t:'tour',seed:sv.seed,overs:sv.overs,rounds:sv.rounds,level:sv.level,physicsBat:sv.phys,teams}))throw new Error('send');
+  Object.keys(sv.mp).map(Number).sort((a,b)=>a-b).forEach(fi=>{
+   let u=0;while(u<fi&&sv.st[u]==='r')u++;if(u>0&&TOUR&&u>(RM.lastUpto||0)){RM.lastUpto=u;Room.send({t:'reveal',upto:u})}
+   Room.send({...sv.mp[fi],t:'matchPlay',fi,silent:true})});
+  for(let i=0;i<TOUR.st.length;i++){if(TOUR.st[i]!=='u')TOUR.st[i]=sv.st[i]==='r'?'r':'h'}
+  syncRoomKnockouts()}
+ catch(err){RM.resuming=false;console.error(err);toast('Could not resume the tournament',true);return}
+ RM.resuming=false;saveTour();RM.lastUpto=0;sendReveal();
+ const n=nextIdx();toast('Resumed: '+sv.played+' of '+sv.total+' matches already played');
+ if(n>=0&&known(n)){ACT.openXI()}else go('fixtures')};
+ACT.discardRoomSave=()=>confirmBox('Delete saved tournament','Delete the saved room tournament from this device?','Delete',()=>{try{localStorage.removeItem('cricRoomTour1')}catch{};refresh()},true);
+function resumeCard(){
+ if(!isHost()||TOUR)return'';const sv=loadRoomSave();if(!sv||sv.played>=sv.total)return'';
+ const names=new Set(Room.members.map(m=>m.name));
+ const own=sv.teams.map(t=>`<div class="mem">${crest(t.name,26)}<b>${esc(t.name)}</b><span class="mu xs">${esc(t.owner||'')}</span><span class="sp"></span><span class="st ${!t.owner||t.owner===sv.host||names.has(t.owner)?'rd':'hid'}">${!t.owner||t.owner===sv.host||names.has(t.owner)?'HERE':'NOT YET'}</span></div>`).join('');
+ return`<div class="resume-card" style="border:1px solid var(--ac);border-radius:6px;padding:10px 12px;margin-bottom:12px"><div class="h3" style="margin:0 0 6px">Saved room tournament</div><p class="mu sm" style="margin:0 0 8px">Tell your friends to join this room with the same names. Played results stay exactly the same.</p>${own}<div class="row w" style="margin-top:8px"><button class="btn pri" data-act="resumeRoom">Resume saved room tournament (${sv.played} of ${sv.total} matches played)</button><button class="btn sm dng" data-act="discardRoomSave">Delete</button></div></div>`}
 function pushState(){if(!isHost())return;
  const teamsOut=[{name:mySquad.name,ids:mySquad.ids.slice(),owner:myOwner(),ownerId:Room.myId},...Object.entries(RM.guestTeams).map(([id,g])=>({name:g.name,ids:g.ids.slice(),owner:g.owner,ownerId:id}))].slice(0,32);
  Room.send({t:'state',teams:teamsOut,budget:BUDGET,settings:{overs:SET.overs,rounds:SET.rounds,level:SET.level||'intl'},members:[]})}
@@ -5864,7 +5910,7 @@ PAGES.friends=()=>{
   <div class="h3">In the room (${Room.members.length})</div>${mem}<label class="tgl" style="margin-top:8px"><input type="checkbox" data-in="follow" ${RM.follow?'checked':''}><i></i>Follow host (watch highlights together)</label>
   <div class="h3" style="margin-top:8px">Reactions</div><div class="row w gap6">${EMO().map(x=>`<button class="btn sm" data-act="react" data-a="${x}" style="font-size:22px">${x}</button>`).join('')}</div>${st}<div class="row" style="margin-top:12px"><button class="btn dng" data-act="leaveRoom">Leave room</button></div>`;
  let right;
- if(isHost()){const ent=allEntrants();right=`<p class="mu" style="margin-top:0">Squads in the lobby (15-25 players each, no player in two squads).</p>${ent.map(x=>`<div class="mem">${crest(x.name,28)}<b>${esc(x.name)}</b>${x.owner?`<span class="mu xs">${esc(x.owner)}</span>`:''}<small>${x.n}/25</small><span class="st ${x.ok?'rd':'hid'}">${x.ok?'READY':'ENTERING'}</span></div>`).join('')||emptyBox('No squads yet.')}<div class="row w" style="margin-top:12px"><button class="btn" data-act="nav" data-a="squad">Edit my squad</button><button class="btn pri" data-act="nav" data-a="fixtures">${TOUR?'Open fixtures':'Set up tournament'}</button></div>`}
+ if(isHost()){const ent=allEntrants();right=`${resumeCard()}<p class="mu" style="margin-top:0">Squads in the lobby (15-25 players each, no player in two squads).</p>${ent.map(x=>`<div class="mem">${crest(x.name,28)}<b>${esc(x.name)}</b>${x.owner?`<span class="mu xs">${esc(x.owner)}</span>`:''}<small>${x.n}/25</small><span class="st ${x.ok?'rd':'hid'}">${x.ok?'READY':'ENTERING'}</span></div>`).join('')||emptyBox('No squads yet.')}<div class="row w" style="margin-top:12px"><button class="btn" data-act="nav" data-a="squad">Edit my squad</button><button class="btn pri" data-act="nav" data-a="fixtures">${TOUR?'Open fixtures':'Set up tournament'}</button></div>`}
  else{right=`<p class="mu" style="margin-top:0">Enter your 15-25 player squad in the Squad screen, then submit it.</p><div class="mem">${crest(mySquad.name,28)}<b>${esc(mySquad.name)}</b><small>${cnt(mySquad)}/25 players</small><span class="st ${roomSquadReady(mySquad)?'rd':'hid'}">${roomSquadReady(mySquad)?'READY':'ENTERING'}</span></div><div class="row w" style="margin:10px 0"><button class="btn" data-act="nav" data-a="squad">Open my squad</button><button class="btn pri" data-act="submitTeam" ${roomSquadReady(mySquad)?'':'disabled'}>Submit to host</button></div><p class="mu sm">${esc(RM.note||'')}</p><div class="h3">Host's lobby</div>${RM.roomTeams.map(x=>`<div class="mem">${crest(x.name,28)}<b>${esc(x.name)}</b><span class="mu xs">${esc(x.owner||'Host')}</span><small>${x.ids.length}/25</small></div>`).join('')||emptyBox('Nothing yet.')}`}
  return`<div class="pg rm">${pnl('Your room',left,{sk:'rl'})}${pnl(isHost()?'Lobby':'My squad &amp; lobby',right,{sk:'rr'})}</div>`};
 IN.rname=el=>{S.roomName=el.value.slice(0,40);LSset('cricName3',S.roomName)};
@@ -5887,7 +5933,7 @@ function onGuestTeam(from,t){if(!validPeerId(from))return;const mem=Room.members
  const reason=typeof t?.name!=='string'||!t.name.trim()||t.name.length>40?'team name must be 40 characters or fewer':(ids.length<15||ids.length>25)?'squad must have 15-25 players':ids.some(n=>!Object.prototype.hasOwnProperty.call(byN,n))?'unknown player':new Set(ids).size!==ids.length?'duplicate player':ids.some(n=>tk.has(n))?'a player is already taken':'';
  if(reason){Room.send({t:'teamResult',to:from,ok:false,reason});toast(`Rejected ${owner}'s squad: ${reason}`,true);return}
  RM.guestTeams[from]={name:t.name,ids:ids.slice(),owner,ownerId:from};Room.send({t:'teamResult',to:from,ok:true,reason:''});pushState();toast(`${owner} submitted ${t.name}`);chrome();if(['friends','squad','fixtures'].includes(S.page))refresh()}
-function applyReveal(upto){if(!TOUR)return;let ch=false;for(let i=0;i<upto&&i<TOUR.st.length;i++)if(TOUR.st[i]!=='r'){TOUR.st[i]='r';ch=true}if(ch){syncRoomKnockouts();saveTour();chrome();if(!HL)refresh()}}
+function applyReveal(upto){if(!TOUR)return;RM.revUpto=Math.max(RM.revUpto||0,upto);let ch=false;for(let i=0;i<upto&&i<TOUR.st.length;i++)if(TOUR.st[i]!=='r'&&TOUR.ms[i]&&TOUR.ms[i].i1){TOUR.st[i]='r';ch=true}if(ch){syncRoomKnockouts();saveTour();chrome();if(!HL)refresh()}}
 function applyView(v){if(!TOUR||!RM.follow||isHost())return;
  if(v.screen==='xi'){if(HL&&HL.slave)closePlayer(true);if(S.page!=='xi')go('xi');return}
  if(v.screen==='fixtures'){if(HL&&HL.slave)closePlayer();return}
@@ -5927,7 +5973,7 @@ if(hasRoom()){
 if(!teams.length){for(let i=0;i<4;i++){const t=newTeam();teams.push(t);autoFill(t)}}
 saveTeams();
 document.body.classList.add('on-title');fit();bgGL();
-window.__ui={get TOUR(){return TOUR},get HL(){return HL},get mySquad(){return mySquad},S,RM,ACT,go,tableFrom,leagueRev,known,openPlayer,closePlayer,applyView,applyReveal,agg,teams:()=>teams,readyList,revealMatch,battingTbl,bowlingTbl,inningsBlock,caption,scoreStrip,defaultXI,defaultImpact,impactCheck,resolvePlayerName,closestPlayers,PITCH_NAMES,applyTour,applyMatchPlay,fitIds,injNews,hlSeen,hlRun,impNeeded,impInfo,impCheck,impAuto,applyImpSet,fixtureRun,get IMPSTATE(){return{imp:RM.imp,view:RM.impView}}};
+window.__ui={isMyRoomSquad,seatId,loadRoomSave,get TOUR(){return TOUR},get HL(){return HL},get mySquad(){return mySquad},S,RM,ACT,go,tableFrom,leagueRev,known,openPlayer,closePlayer,applyView,applyReveal,agg,teams:()=>teams,readyList,revealMatch,battingTbl,bowlingTbl,inningsBlock,caption,scoreStrip,defaultXI,defaultImpact,impactCheck,resolvePlayerName,closestPlayers,PITCH_NAMES,applyTour,applyMatchPlay,fitIds,injNews,hlSeen,hlRun,impNeeded,impInfo,impCheck,impAuto,applyImpSet,fixtureRun,get IMPSTATE(){return{imp:RM.imp,view:RM.impView}}};
 }
 
 }</script></body></html>
