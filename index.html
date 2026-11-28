@@ -4877,12 +4877,13 @@ function teamsChanged(t){if(t===mySquad){saveMySquad();RM.submitted=null;RM.note
 
 // ---------- tournament state ----------
 let TOUR=null;
-function buildTour(seed,overs,rounds,list,st){
+function buildTour(seed,overs,rounds,list,st,keep){
  const ok=list.map(t=>({name:t.name,p:t.ids.map(n=>byN[n]).filter(Boolean)}));
- const level=(SET&&SET.level)==='ipl'?'ipl':'intl',res=runTournament(ok,seed,overs,rounds,{level,physicsBat:!!(SET&&SET.phys)});res.level=level;res.seed=seed;
+ // a saved tournament keeps the level and batting engine it was started with (owner 2026-11-28: play 2 matches today, the rest later)
+ const level=(keep&&keep.level?keep.level:SET&&SET.level)==='ipl'?'ipl':'intl',physicsBat=keep&&typeof keep.phys==='boolean'?keep.phys:!!(SET&&SET.phys),res=runTournament(ok,seed,overs,rounds,{level,physicsBat});res.physicsBat=physicsBat;res.level=level;res.seed=seed;
  return{seed,overs,rounds,teams:list.map(t=>({name:t.name,ids:t.ids.slice()})),res,ms:res.ms,st:st&&st.length===res.ms.length?st.slice():res.ms.map(()=>'u')}}
-const saveTour=()=>{if(TOUR&&!TOUR.isRoom)LSset('cricTour3',{seed:TOUR.seed,overs:TOUR.overs,rounds:TOUR.rounds,teams:TOUR.teams,st:TOUR.st})};
-try{const s=LSget('cricTour3',null);if(s&&Array.isArray(s.teams)&&s.teams.length>=2&&[5,10,20,50].includes(s.overs)&&[1,2].includes(s.rounds)){const list=s.teams.filter(t=>t&&Array.isArray(t.ids)&&t.ids.length===11&&t.ids.every(n=>byN[n]));if(list.length===s.teams.length)TOUR=buildTour(String(s.seed),s.overs,s.rounds,list,(s.st||[]).map(x=>x==='r'||x==='h'?x:'u'))}}catch(e){console.warn('saved tournament not restored',e);TOUR=null}
+const saveTour=()=>{if(TOUR&&!TOUR.isRoom)LSset('cricTour3',{seed:TOUR.seed,overs:TOUR.overs,rounds:TOUR.rounds,teams:TOUR.teams,st:TOUR.st,level:TOUR.res&&TOUR.res.level,phys:TOUR.res&&TOUR.res.physicsBat})};
+try{const s=LSget('cricTour3',null);if(s&&Array.isArray(s.teams)&&s.teams.length>=2&&[5,10,20,50].includes(s.overs)&&[1,2].includes(s.rounds)){const list=s.teams.filter(t=>t&&Array.isArray(t.ids)&&t.ids.length===11&&t.ids.every(n=>byN[n]));if(list.length===s.teams.length)TOUR=buildTour(String(s.seed),s.overs,s.rounds,list,(s.st||[]).map(x=>x==='r'||x==='h'?x:'u'),{level:s.level,phys:typeof s.phys==='boolean'?s.phys:false})}}catch(e){console.warn('saved tournament not restored',e);TOUR=null}
 const nLeague=()=>{const k=TOUR.ms.findIndex(m=>!/^League/.test(m.label));return k<0?TOUR.ms.length:k};
 const leagueDone=()=>{const n=nLeague();for(let i=0;i<n;i++)if(TOUR.st[i]!=='r')return false;return true};
 // may the team names of match i be shown? (knockout pairings depend on earlier results)
