@@ -1088,7 +1088,7 @@ const CAPTION_HISTORY=[];
 function nextCaption(){const options=['Reads the length early','Waits for the ball to arrive','Finds room and swings through','Keeps the hands soft','Commits to the front foot','Works it into the gap','Uses the pace on offer','Checks the field before the next ball','Rides the bounce well','Adjusts late at the crease','Picks the change-up early','Watches it right onto the blade','Leans into the stroke','Opens the face with soft wrists'];let picks=options.filter(x=>!CAPTION_HISTORY.slice(-6).includes(x)),s=pick(picks.length?picks:options);CAPTION_HISTORY.push(s);if(CAPTION_HISTORY.length>8)CAPTION_HISTORY.shift();return s}
 // Swing variety comes from 4 bins (signs of follow-through size and backlift); consecutive balls never share a bin,
 // so two balls always differ by a clear margin. Every value stays inside the old random range, so no new poses.
-function makeBatterMicro(){const vb=nextRoutineFor('batSwing',4),s1=vb&1?1:-1,s2=vb&2?1:-1;return{vbin:vb,dt:s2*(.06+Math.random()*.02),fx:s1*(.13+Math.random()*.02),fz:s2*(.09+Math.random()*.02),hd:(Math.random()-.5)*.30,face:s1*s2*(.23+Math.random()*.04),ft:1.025+s1*(.30+Math.random()*.075),hold:.35+Math.random()*.65,prepLift:s2*(.30+Math.random()*.05),prepYaw:s1*(.19+Math.random()*.035),preKind:nextRoutineFor('batPre',6),preAmp:.75+Math.random()*.75,preFreq:2.4+Math.random()*2.0,prePhase:Math.random()*PI*2,preStep:(Math.random()-.5)*.42,preHeight:(Math.random()-.5)*.38,preYaw:(Math.random()-.5)*.38,rtAmp:.70+Math.random()*.80,rtSign:Math.random()<.5?-1:1}}
+function makeBatterMicro(){const vb=nextRoutineFor('batSwing',4),s1=vb&1?1:-1,s2=vb&2?1:-1;return{vbin:vb,dt:s2*(.06+Math.random()*.02),fx:s1*(.13+Math.random()*.02),fz:s2*(.09+Math.random()*.02),hd:(Math.random()-.5)*.30,face:s1*s2*(.23+Math.random()*.04),ft:1.025+s1*(.30+Math.random()*.075),hold:.35+Math.random()*.65,prepLift:s2*(.30+Math.random()*.05),prepYaw:s1*(.19+Math.random()*.035),preKind:nextRoutineFor('batPre',6),preAmp:.75+Math.random()*.75,preFreq:2.4+Math.random()*2.0,prePhase:Math.random()*PI*2,preStep:(Math.random()-.5)*.42,preHeight:(Math.random()-.5)*.38,preYaw:(Math.random()-.5)*.38,rtAmp:.70+Math.random()*.80,rtSign:Math.random()<.5?-1:1,tilt:Math.random()}}
 function makeBowlerMicro(){const cSlot=nextRoutineFor('crease',4);return{bwlX:(cSlot-1.5)*.18+(Math.random()-.5)*.16,runupStyle:.94+Math.random()*.12,runAccel:.80+Math.random()*.42,runArm:nextRoutineFor('bowlRun',4),curveAmp:(Math.random()-.5)*.54,armSlot:(Math.random()-.5)*.24,wristSnap:(Math.random()-.5)*.28,followStyle:.60+Math.random()*.80,followSide:(Math.random()-.5)*.55,runPhase:Math.random()*PI*2}}
 // ---- contact correction (owner 2026-11-28: "ball behind his back, somehow hit for a cover drive")
 // Pose space is figure-local (RH): +x = towards the bowler, +z = off side (chest facing), y up. Bat: grip P19-21,
@@ -1120,13 +1120,37 @@ function contactFix(pl,t,out){if(!pl.hit||!Number.isFinite(pl.tC))return;const u
 // c: contact point from the pelvis [x, z]; y: allowed contact heights; v: swing direction at contact;
 // r: lever direction (pivot -> sweet spot) at contact; L: pivot -> hands; a0/b0: arm/wrist angle at the top;
 // a1/b1: at the end of the follow-through; Td: downswing time (s); fo: face turn about the blade (rad).
-const SWING_ON={on:true};
+const SWING_ON={on:true},SW_ANCHOR={on:true};
 const RELAX_UP={g:[.18,1.25,.38],d:[.15,.97,.2],f:[1,-.15,0]};
 function relaxBat(out,B0,w){const R=batVecs(RELAX),L3=(a,b,k)=>[a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k,a[2]+(b[2]-a[2])*k];
  const behind=B0.d[2]<-.15||B0.g[2]<.05,A=behind?RELAX_UP:null;let g,d,f;
  if(A&&w<.5){const k=w*2;g=L3(B0.g,A.g,k);d=L3(B0.d,A.d,k);f=L3(B0.f,A.f,k)}else{const S=A||B0,k=A?(w-.5)*2:w;g=L3(S.g,R.g,k);d=L3(S.d,R.d,k);f=L3(S.f,R.f,k)}
  d=SWV.n(d);const kk=SWV.d(f,d);f=SWV.n([f[0]-d[0]*kk,f[1]-d[1]*kk,f[2]-d[2]*kk]);setBatPose(out,g,d,f)}
-function swingArc(pl,t,out){if(!SWING_ON.on||!pl.shot||pl.ms||pl.scene)return;const S0=SWING[pl.shot];if(!S0||!Number.isFinite(pl.tC))return;
+// ---- arm fix (owner 2026-11-28: "bats go inside the body, hands do impossible actions, both righty and lefty")
+// The SWING table (swing.js) is shared with the physics engine, so it stays unchanged. The 3D view changes only what
+// the engine does not need: (1) the arc pivot is the batter's real lead shoulder (it was up to 0.6 m above his head
+// for chest-high balls, so the arms stretched over the head), with the arm length from the shoulder to the contact;
+// (2) backlift and follow-through angles: hands at the back shoulder with the bat cocked up (not straight up above the
+// head), and a drive finish with the bat over the lead shoulder. Contact is unchanged: the ball still meets the bat
+// at the engine's point on the blade.
+const SW_VIEW={driveS:{a0:-1.55,b0:-1.35,a1:1.65,b1:2.1},driveC:{a0:-1.55,b0:-1.35,a1:1.65,b1:2.1},driveO:{a0:-1.55,b0:-1.35,a1:1.65,b1:2.05},
+ loft:{a0:-1.7,b0:-1.35,a1:1.9,b1:2.1},stepout:{a0:-1.7,b0:-1.35,a1:1.9,b1:2.1},punch:{a0:-1.35,b0:-1.2,a1:1.35,b1:.6},
+ defF:{a0:-1.0,b0:-1.0},defB:{a0:-1.0,b0:-1.0},dig:{a0:-1.0,b0:-1.0},flick:{a0:-1.4,b0:-1.1,a1:1.6,b1:.9},glance:{a0:-1.0,b0:-.8}};
+const SQ1=new T.Quaternion(),SQ2=new T.Quaternion(),SE=new T.Euler(),SV=V(),SV2=V();
+// lead (left for the right-hand pose space) shoulder of a pose, figure-local; same maths as Figure.apply
+function leadShoulder(out){SQ1.setFromEuler(SE.set(out[4],out[3],out[5],'YXZ'));SQ2.setFromEuler(SE.set(out[7],out[6],out[8],'YXZ'));SQ2.premultiply(SQ1);
+ SV.set(0,.1,0).applyQuaternion(SQ1);SV2.set(.185,.355,-.01).applyQuaternion(SQ2);return[out[0]+SV.x+SV2.x,out[1]+SV.y+SV2.y,out[2]+SV.z+SV2.z]}
+function frontArc(G,out,fade,sgn){if(fade<=0)return;leadShoulder(out);const cb=[out[0]+SV.x,out[1]+SV.y,out[2]+SV.z],fw=SV2.set(0,0,1).applyQuaternion(SQ2),f=[fw.x,fw.y,fw.z];
+ // a SMOOTH turn (no search, so no frame-to-frame jumps): angle = how far the hands (and the blade middle) are behind
+ // their limit, divided by their distance from the turn axis; one fixed direction per phase (backlift +, follow-through -)
+ const p=G.piv,cz=g=>(g[0]-cb[0])*f[0]+(g[2]-cb[2])*f[2],m=[G.g[0]+G.d[0]*.6,G.g[1]+G.d[1]*.6,G.g[2]+G.d[2]*.6],hr=g=>Math.max(.18,Math.hypot(g[0]-p[0],g[2]-p[2]));
+ const sp=x=>x<=0?0:x<.06?x*x/.12:x-.03; // soft start
+ const al=sgn*Math.min(1.25,Math.max(sp(.26-cz(G.g))/hr(G.g),sp(-.05-cz(m))/hr(m)))*fade;if(!al)return;
+ const Y=[0,1,0],g2=SWV.rot([G.g[0]-p[0],G.g[1]-p[1],G.g[2]-p[2]],Y,al);G.g=[p[0]+g2[0],p[1]+g2[1],p[2]+g2[2]];G.d=SWV.rot(G.d,Y,al);G.f=SWV.rot(G.f,Y,al)}
+function anchorSwing(S,P0,out){const sh=leadShoulder(out);let r=[P0[0]-sh[0],P0[1]-sh[1],P0[2]-sh[2]];const D=Math.hypot(r[0],r[1],r[2])||1;r=[r[0]/D,r[1]/D,r[2]/D];
+ let v=SWV.n(S.v);const k=SWV.d(v,r);v=[v[0]-r[0]*k,v[1]-r[1]*k,v[2]-r[2]*k];if(Math.hypot(v[0],v[1],v[2])<.2)return S;
+ return Object.assign({},S,{r,v:SWV.n(v),L:clamp(D-.72,.24,.6)})}
+function swingArc(pl,t,out){if(!SWING_ON.on||!pl.shot||pl.ms||pl.scene)return;const S0=SWING[pl.shot]&&Object.assign({},SWING[pl.shot],SW_VIEW[pl.shot]||{});if(!S0||!Number.isFinite(pl.tC))return;
  // per-ball variety (render-only random, made once per ball): backlift height, wrist cock, follow-through length
  const mv=pl._mv||{},S=pl._swS&&pl._swK===pl.shot?pl._swS:(pl._swK=pl.shot,pl._swS=Object.assign({},S0,{a0:S0.a0*(1+(mv.prepLift||0)*.4),b0:S0.b0+(mv.prepYaw||0)*.6,a1:S0.a1*(1+(mv.fx||0)*1.2),b1:S0.b1+(mv.face||0)*.4}));
  const u=t-pl.tC,w=sm((u+.78)/.3);if(w<=0)return;
@@ -1136,12 +1160,15 @@ function swingArc(pl,t,out){if(!SWING_ON.on||!pl.shot||pl.ms||pl.scene)return;co
  const vx=(mv.fx||0)*.5,vz=(mv.fz||0)*.5;
  const P0=pb?[out[0]+S.c[0]+vx,clamp(hB+(pb.P0[1]-pb.hA),.03,2),out[2]+S.c[1]+vz]:[out[0]+S.c[0]+vx,clamp(hB,S.y[0],S.y[1]),out[2]+S.c[1]+vz];
  const ua=pb?u+(pb.tau||0)+(pb.t||0):u;if(Math.abs(t-pl.tC)<1e-6)pl._P0=P0;
- const G=swingGeo(S,P0,ua);
+ const G=swingGeo(SW_ANCHOR.on?anchorSwing(S,P0,out):S,P0,ua);
  // backlift and early downswing come from the off side (toe toward gully, as real batters do), not straight back past the
  // body: turn the bat about the vertical through the shoulder pivot toward +z (chest front). Zero from 0.1 s before contact.
- if(ua<-.1){if(pl._tilt===undefined)pl._tilt=.22+Math.random()*.4; // per-ball variety (render-only random)
+ if(ua<-.1){if(pl._tilt===undefined)pl._tilt=.22+(mv.tilt??Math.random())*.4; // per-ball variety (render-only random)
   const al=pl._tilt*(ua<=-S.Td?1:sm((-.1-ua)/Math.max(.05,S.Td-.1))),Y=[0,1,0],gp=[G.g[0]-G.piv[0],G.g[1]-G.piv[1],G.g[2]-G.piv[2]],g2=SWV.rot(gp,Y,al);
   G.g=[G.piv[0]+g2[0],G.piv[1]+g2[1],G.piv[2]+g2[2]];G.d=SWV.rot(G.d,Y,al);G.f=SWV.rot(G.f,Y,al)}
+ // hands in FRONT of the chest away from contact: turn the whole arm+bat about the vertical through the shoulder pivot
+ // (a rigid turn, so arms and bat keep their shape) until the hands are 0.14-0.2 m in front of the chest plane.
+ if(SW_ANCHOR.on&&Math.abs(ua)>.035)frontArc(G,out,sm((Math.abs(ua)-.035)/.06),ua<0?1:-1);
  if(w>=.999){setBatPose(out,G.g,G.d,G.f);return}
  const K=batVecs(out),L3=(a,b)=>[a[0]+(b[0]-a[0])*w,a[1]+(b[1]-a[1])*w,a[2]+(b[2]-a[2])*w];
  // blade direction: rotate (slerp) from the key to the arc, so a key bat that points UP never snaps through a near-zero
@@ -1195,7 +1222,7 @@ function strikerPoseAt(pl,t,out){
  if(/[FY]/.test(len)){out[11]+=(.06+mv.fx*.3)*wc;out[13]+=mv.fz*.6*wc;out[0]+=.11*wc;out[1]-=.06*wc;out[4]+=.10*wc}
  else if(/[BS]/.test(len)){out[15]-=(.08+mv.fx*.3)*wc;out[17]+=mv.fz*.6*wc;out[0]-=.11*wc;out[1]+=.05*wc;out[4]-=.06*wc}
  else{out[11]+=mv.fx*.5*wc;out[13]+=mv.fz*.5*wc;out[0]+=mv.fx*.25*wc}
- const arrX=Array.isArray(d.arr)?+d.arr[0]*2:+(pl.ev.lx||0),reach=clamp(arrX,-1,1);
+ const arrX=Array.isArray(d.arr)?+d.arr[0]*2:+(pl.ev.lx||0),reach=clamp(-arrX,-1,1); // lean TOWARD the ball (pose +z = off side; engine off side is negative)
  out[2]+=reach*.15*wc;out[21]+=reach*.20*wc;
  const arrY=Array.isArray(d.arr)?+d.arr[1]:.8,bncOff=clamp((arrY-.85)*.35,-.18,.28);
  out[20]+=bncOff*wc*.6;
@@ -1220,8 +1247,9 @@ function strikerPoseAt(pl,t,out){
   out[3]+=.08*Math.sin(u*10)*flW;out[6]-=.12*flW;out[23]-=.28*flW;
  }
  // micro-variation (was applied only during playback; now shared, so the contact plan sees the same pose)
- if(pl.ev){if(pl.ev.ang!=null)out[2]+=.1*clamp(+pl.ev.ang/90,-1,1);if(pl.ev.lx!=null)out[0]+=.06*clamp(+pl.ev.lx,-1,1)}
+ if(pl.ev){if(pl.ev.ang!=null)out[2]+=.1*clamp(+pl.ev.ang/90,-1,1)*pl.side;if(pl.ev.lx!=null)out[0]+=.06*clamp(+pl.ev.lx,-1,1)}
  if(pl.shot&&Math.abs(t-pl.tC)<.7){const read=1-Math.abs(t-pl.tC)/.7;out[3]+=.025*Math.sin((t-pl.tC)*5)*read;out[6]+=.035*clamp(pl.aim?.x||0,-1,1)*read}
+ out[3]=clamp(out[3],-1.1,1.45);out[6]=clamp(out[6],-.9,.9); // body turn limits (hips ~90 deg, chest ~60 deg more)
  contactFix(pl,t,out);swingArc(pl,t,out);
  // Smoothly relax after follow-through hold
  const relaxAt=pl.how==='st'?Math.max(pl.tC+1.15,(pl.stump||pl.tC)+.35):(pl.tC+.92+mv.hold*.45);
@@ -1541,7 +1569,7 @@ function buildPlan(ev,opts){
  const B=W.bowler;B.setMirror(false);B.setYaw(0);B.pos(pl.bwlX,0,bowlerZ0(sp));track(PT,pl.bowlKeys,0);B.apply(PT);B.root.updateMatrixWorld(true); // release from the SAME style keys the bowler animates
  const rel=B.handW(pl.bowlHand,V());pl.rel=rel;
  // ball line at the batter and movement
- const parsedLine=Number(dlm.line),arrX=Array.isArray(dlm.arr)?Number(dlm.arr[0]):NaN,lineX=Number.isFinite(arrX)?-arrX:-(ev.lx|| (Number.isFinite(parsedLine)?parsedLine:0));let swing=(Number(dlm.swing)||0)/100,turn=Math.tan((Number(dlm.turn)||0)*PI/180)*4+(Number(dlm.seam)||0)/100; // engine units: swing and seam in cm, turn in degrees -> metres of sideways movement (turn over ~4 m after the bounce)
+ const parsedLine=Number(dlm.line),arrX=Array.isArray(dlm.arr)?Number(dlm.arr[0]):NaN,lineX=(Number.isFinite(arrX)?-arrX:-(ev.lx|| (Number.isFinite(parsedLine)?parsedLine:0)))*side;let swing=(Number(dlm.swing)||0)/100*side,turn=(Math.tan((Number(dlm.turn)||0)*PI/180)*4+(Number(dlm.seam)||0)/100)*side; // engine x is batter-relative (off side negative): world x = -engine x * side (left-hander fix 2026-11-28) // engine units: swing and seam in cm, turn in degrees -> metres of sideways movement (turn over ~4 m after the bounce)
  if(sp){const bt=ev.bt||'';let d=(bt==='LB'||bt==='LWS')?1:-1;if(vr==='wrong one')d=-d;if(vr==='arm ball')d=0;if(!turn)turn=d*side*rnd(.15,.34)}
  else if(!swing){if(vr==='outswinger')swing=.32*side;else if(vr==='inswinger')swing=-.32*side;else if(vr==='cutter')swing=rnd(-.12,.12)}
  const arrBounce=Array.isArray(dlm.arr)?Number(dlm.arr[1]):NaN,hB=Number.isFinite(arrBounce)?clamp((LEN_H[len]||.74)+(arrBounce-.9)*.25+(sp&&len!=='Y'&&len!=='T'?.14:0),.18,1.8):Number.isFinite(+dlm.arr?.y)?+dlm.arr.y:vr==='bouncer'?1.68:(LEN_H[len]||.74);
@@ -1578,9 +1606,9 @@ function buildPlan(ev,opts){
  // pace (owner 2026-11-28): modest, LATE swing in the air toward where the engine ball arrives (render x = -engine x),
  // compressed so the biggest new-ball swing bends ~27 cm and old-ball swing a few cm; after the bounce only the seam moves it
  // (a few cm). Segment 'arc' bends by sw/.385 over the flight with u^3 (most of it late).
- const swM=Math.abs(swing),paceSwing=-Math.sign(swing)*.32*Math.tanh(swM/.38),paceSeam=clamp((Number(dlm.seam)||0)/100,-.07,.07);
+ const swM=Math.abs(swing),paceSwing=-Math.sign(swing)*.32*Math.tanh(swM/.38),paceSeam=clamp((Number(dlm.seam)||0)/100*side,-.07,.07);
  const pitchY=Array.isArray(dlm.pitch)?Number(dlm.pitch[1]):NaN,bz=Number.isFinite(pitchY)?STR_Z-clamp(pitchY-2.25,1,10):LEN_Z[len];
- if(bz&&len!=='T'){const pitchX=Array.isArray(dlm.pitch)?Number(dlm.pitch[0]):NaN,bzz=Math.min(bz+rnd(-.3,.3),C.z-.2),Bp=sp?V(Number.isFinite(pitchX)?-pitchX-turn-swing*.3:C.x-turn-swing*.3,.036,bzz):V(C.x+paceSeam,.036,bzz);const d1=bzz-rel.z,d2=Math.max(.3,C.z-bzz);pl.tB=pl.tRel+flight*clamp(d1/(d1+d2/.8),.5,.82); // after the bounce the ball keeps ~80% of its speed (was 45%: spin looked dead and low)
+ if(bz&&len!=='T'){const pitchX=Array.isArray(dlm.pitch)?Number(dlm.pitch[0]):NaN,bzz=Math.min(bz+rnd(-.3,.3),C.z-.2),Bp=sp?V(Number.isFinite(pitchX)?-pitchX*side-turn-swing*.3:C.x-turn-swing*.3,.036,bzz):V(C.x+paceSeam,.036,bzz);const d1=bzz-rel.z,d2=Math.max(.3,C.z-bzz);pl.tB=pl.tRel+flight*clamp(d1/(d1+d2/.8),.5,.82); // after the bounce the ball keeps ~80% of its speed (was 45%: spin looked dead and low)
   addSeg(pl,{t0:pl.tRel,t1:pl.tB,kind:'arc',a:rel.clone(),b:Bp,h:sp?(vr==='flighted'?1.0:.72):.22,sw:sp?swing*.7:paceSwing*.385});
   addSeg(pl,{t0:pl.tB,t1:pl.tC,kind:'arc',a:Bp.clone(),b:C.clone(),h:0,rise:clamp(.55+(Number(dlm.bnc)||.9)*.22,.6,1.2)});pl.cues.push([pl.tB,'pitch'])}
  else{pl.tB=null;addSeg(pl,{t0:pl.tRel,t1:pl.tC,kind:'arc',a:rel.clone(),b:C.clone(),h:.45,sw:sp?swing*.5:paceSwing*.385})}
@@ -2633,14 +2661,17 @@ if(new URLSearchParams(location.search).get('debug')==='1'){
   pose(fig,P){if(!R3)throw Error('CricketGL.init must run first');const f=W[fig||'striker'];if(!f)return false;f.P.set(P);f._poseGoal&&f._poseGoal.set(P);f.apply(f.P);R3.render(scene,camera);return true},
   render(){if(R3)R3.render(scene,camera)},
   local(fig,p){const f=W[fig||'striker'];if(!f)return null;f.root.updateMatrixWorld(true);return xyz(f.toLocal(V(p.x,p.y,p.z),V()))},
+  resetVariety(){for(const k in ROUTINE_HIST)delete ROUTINE_HIST[k];CAPTION_HISTORY.length=0},
+  rawPose(t){if(!debugPlan)return null;return Array.from(strikerPoseAt(debugPlan,t,new Float32Array(N)))},
   ground(p){return{RX:GRD.RX,RZ:GRD.RZ,K:GRD.K,n:GRD.n,rope:p?ropeAt(p.x,p.z):null,r:p?Math.hypot(p.x,p.z-GC):null}},
   batGuardOff(v){BG.off=!!v},
   swingOff(v){SWING_ON.on=!v},
+  anchorOff(v){SW_ANCHOR.on=!v},
   handGuardOff(v){HG.off=!!v},
   handGuardStats(reset){const o={calls:HG.calls,hits:HG.hits};if(reset){HG.calls=0;HG.hits=0}return o},
   batGuardStats(reset){const o={calls:BG.calls,hits:BG.hits};if(reset){BG.calls=0;BG.hits=0}return o},
   size(w,h){if(!R3)return;R3.setSize(w,h,true);camera.aspect=w/h;camera.updateProjectionMatrix()},
-  view(mode,focus='striker',dist=7){if(!debugPlan||!R3)return;const f=focus==='bowler'?W.bowler:focus==='keeper'?W.keeper:focus==='umpire'?W.ump:focus==='fielder'?W.field[debugPlan.inv?debugPlan.inv.i:0]||W.field[0]:W.striker;f.root.updateMatrixWorld(true);const p=f.root.position,front=mode==='front';const ang=mode==='quarter'?45:mode==='quarterLeg'?-45:mode==='rear'?180:front?0:90,ar=ang*PI/180;CAM.ov={p:[p.x+dist*Math.sin(ar),p.y+2*dist/7,p.z-dist*Math.cos(ar)],l:[p.x,p.y+1,p.z],f:40};camApply();R3.render(scene,camera)}
+  view(mode,focus='striker',dist=7){if(!debugPlan||!R3)return;const f=focus==='bowler'?W.bowler:focus==='keeper'?W.keeper:focus==='umpire'?W.ump:focus==='fielder'?W.field[debugPlan.inv?debugPlan.inv.i:0]||W.field[0]:W.striker;f.root.updateMatrixWorld(true);const p=f.root.position,front=mode==='front';const ang0=mode==='quarter'?45:mode==='quarterLeg'?-45:mode==='rear'?180:front?0:90,ang=f===W.striker&&debugPlan.side<0?-ang0:ang0,ar=ang*PI/180; /* left-hander: mirrored camera */CAM.ov={p:[p.x+dist*Math.sin(ar),p.y+2*dist/7,p.z-dist*Math.cos(ar)],l:[p.x,p.y+1,p.z],f:40};camApply();R3.render(scene,camera)}
  };
  const baseSeek=API.debug.seek;API.debug.seek=function(ev,t,opts){if(debugPlan)debugPlan._debugTime=Number(t)||0;return baseSeek(ev,t,opts)};
 }
