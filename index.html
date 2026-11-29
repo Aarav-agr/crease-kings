@@ -4722,6 +4722,16 @@ const injuryText=e=>`${e.n} injured, out for ${e.len} match${e.len>1?'es':''}`;
 // ===== END INJURIES =====
 window.__inj={INJ,injuryNew,injuredOf,injuryAfterMatch,injuryText};
 
+// Tiny event bus: lets game logic and screens talk without calling each other.
+// Events: 'toast' {msg,bad?}, 'changed', 'go' {page}, 'modal' {title,body,ok,cancel}, 'hl' {cmd,...}
+const BUS=(()=>{
+  const subs=new Map();
+  const on=(type,fn)=>{let s=subs.get(type);if(!s){s=new Set();subs.set(type,s)}s.add(fn);return()=>off(type,fn)};
+  const off=(type,fn)=>{const s=subs.get(type);if(!s)return;s.delete(fn);if(!s.size)subs.delete(type)};
+  const emit=(type,payload)=>{const s=subs.get(type);if(!s)return;
+    for(const fn of [...s]){try{fn(payload)}catch(e){console.error('BUS listener error ['+type+']',e)}}};
+  return{on,off,emit};
+})();
 
 // ---- Room: friends join by code and watch together (PeerJS, host-authoritative) ----
 // Joined into the app block after engine.js. Uses esc/byN/POOL from data.js. Never uses the engine RNG.
@@ -5211,47 +5221,20 @@ const Room = {
 };
 window.Room = Room;
 
-
-
-
-
-
-{  // ui.js runs in its own inner block so names added to data.js/engine.js later cannot collide with it
-// CREASE KINGS interface. Shares the data.js + engine.js + room.js block scope.
-// Rules: every name/seed/network text goes through esc() before HTML; the engine RNG (R, rng) is never used here
-// (urand below is a separate tiny generator for deterministic UI choices); runTournament is called as before.
-const $id=id=>document.getElementById(id);
-const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+// Model: store (DOM-free game logic moved out of ui.js; see tools/build.mjs DOM-token check)
 const LSget=(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch{return d}};
 const LSset=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
-const GL=()=>window.CricketGL&&window.CricketGL.supported?window.CricketGL:null;
-const hasRoom=()=>typeof Room!=='undefined';
-const inRoom=()=>hasRoom()&&!!Room.code;
-const isGuest=()=>inRoom()&&!Room.isHost;
-const isHost=()=>(inRoom()&&Room.isHost)||soloOn();
 function urand(str){let h=2166136261;for(const c of String(str)){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}let a=h>>>0;return()=>{a=(a+0x6D2B79F5)|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 const cap1=s=>String(s||'').replace(/^./,c=>c.toUpperCase());
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
-// ---------- icons ----------
-const ICON={home:'<path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z"/>',squad:'<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6"/><circle cx="17.5" cy="9" r="2.5"/><path d="M17 14.2c2.3.2 4 2 4 4.8"/>',market:'<path d="M3 12l9-9h8v8l-9 9z"/><circle cx="15.5" cy="8.5" r="1.4"/>',fixtures:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',table:'<path d="M4 5h16M4 10h16M4 15h16M4 20h10"/>',stats:'<path d="M5 20V10M12 20V4M19 20v-7"/>',centre:'<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M10 9l5 3-5 3zM8 21h8"/>',friends:'<path d="M4 12a8 8 0 0 1 16 0M7.5 12a4.5 4.5 0 0 1 9 0"/><circle cx="12" cy="12" r="1.3"/><path d="M12 14v7"/>',help:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17h.01"/>',cog:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/>',close:'<path d="M5 5l14 14M19 5L5 19"/>'};
-const ic=n=>`<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${ICON[n]||''}</svg>`;
-
-// ---------- player helpers ----------
-const playerRole=p=>p.keep?'keeper-batter':p.bat>=70&&p.bowl>=45?'all-rounder':p.bowl>p.bat?'bowler':'batter';
-const roleChip=p=>{const r=playerRole(p);return`<span class="role ${r==='keeper-batter'?'wk':r==='all-rounder'?'ar':r==='bowler'?'bwl':'bat'}" title="${r}">${r==='keeper-batter'?'WK':r==='all-rounder'?'AR':r==='bowler'?'BWL':'BAT'}</span>`};
-const uncappedTag=p=>p&&p.uncapped?'<span class="unc-tag">Uncapped</span>':'';
-const pill=v=>`<span class="rp ${v>=85?'g':v>=75?'v':v>=60?'a':'z'}">${v}</span>`;
-const hue=s=>{let h=0;for(const c of String(s))h=(h*37+c.charCodeAt(0))%360;return h};
-const cc=c=>`<span class="cc" style="--h:${hue(c)}">${esc(c)}</span>`;
-function badges(p){return`<span class="bdg style">&#127951; ${esc(LB[p.bs]||'Classical')}</span>${p.bowl>=60?`<span class="bdg bowling">&#127919; ${esc(LB[p.bw]||'Bowler')} &middot; ${p.sp?'spin':'pace'}</span>`:''}${p.st?`<span class="bdg strength">&#128170; ${esc(LS[p.st])}</span>`:''}${p.wk?`<span class="bdg weak">&#9888; ${esc(LW[p.wk])}</span>`:''}${p.fd>=90?'<span class="bdg field">&#129508; gun fielder</span>':''}${p.lh?'<span class="bdg left">&#8598; left-hander</span>':''}`}
-const initials=n=>{const w=String(n).trim().split(/\s+/).filter(Boolean);return(w.length>1?w[0][0]+w[1][0]:String(n).trim().slice(0,2)).toUpperCase()};
-function crest(name,sz){sz=sz||40;const c=tcol(name);return`<svg class="crest" width="${sz}" height="${Math.round(sz*1.1)}" viewBox="0 0 40 44" role="img" aria-label="${esc(name)} crest"><path d="M20 1l17 5v15c0 11-8 19-17 22C11 40 3 32 3 21V6z" fill="${esc(c)}" stroke="#fff" stroke-opacity=".55" stroke-width="1.5"/><path d="M20 1l17 5v15c0 11-8 19-17 22z" fill="#000" opacity=".2"/><text x="20" y="27" text-anchor="middle" font-family="Barlow Condensed,Arial Narrow,sans-serif" font-weight="800" font-size="16" fill="#fff">${esc(initials(name))}</text></svg>`}
-
+const hasRoom=()=>typeof Room!=='undefined';
+const inRoom=()=>hasRoom()&&!!Room.code;
+const isGuest=()=>inRoom()&&!Room.isHost;
+const isHost=()=>(inRoom()&&Room.isHost)||soloOn();
 // ---------- persistent state ----------
 let BUDGET=clamp(+LSget('cricBudget3',1000)||1000,100,5000);
 let SET=(()=>{const s=LSget('cricSet3',null);return s&&[5,10,20,50].includes(s.overs)&&[1,2].includes(s.rounds)?s:{overs:20,rounds:1}})();
-// owner 2026-11-28: "Make new physics engine as default" (a player who picked Classic keeps it)
 SET.phys=true;// owner 2026-11-28: no Classic option any more, physics batting always
 const cleanIds=a=>(Array.isArray(a)?a:[]).slice(0,11).map(n=>byN[n]?n:'').concat(Array(11).fill('')).slice(0,11);
 let teams=[];try{const a=JSON.parse(localStorage.getItem('cricTeams2')||'[]');teams=(Array.isArray(a)?a:[]).filter(t=>t&&Array.isArray(t.ids)).map(t=>({name:String(t.name==null?'Team':t.name).slice(0,40),ids:cleanIds(t.ids)}))}catch{}
@@ -5262,6 +5245,13 @@ const saveSeen=()=>LSset('cricSeen3',[...SEEN].slice(-400));
 const S={page:'title',sq:0,selP:null,mk:{q:'',role:'',type:'',ctry:'',avail:false,lh:false,sort:'cost',dir:-1},stat:'runs',cmTab:'summary',cm:null,inbox:'',confirmOff:false,seedIn:'',roomName:LSget('cricName3','')||'',roomCode:''};
 const RM={status:'',roomTeams:[],roomBudget:null,follow:true,guestTeams:Object.create(null),submitted:null,note:'',sqQ:'',pasteTxt:'',unmatched:[],prep:null,xiDraft:null};
 
+const TN=['Thunder','Strikers','Royals','Titans','Warriors','Falcons','Chargers','Kings','Blasters','Panthers'];
+const saveMine=()=>LSset('cricMyTeam3',myTeam);
+const saveMySquad=()=>LSset('cricRoomSquad1',mySquad);
+
+const saveTeams=()=>{try{localStorage.setItem('cricTeams2',JSON.stringify(teams))}catch{};BUS.emit('teamsSaved')};
+
+// Model: squad (DOM-free game logic moved out of ui.js; see tools/build.mjs DOM-token check)
 // ---------- name normalization, aliases (docs/research/legends/aliases.txt) & fast search ----------
 const normName=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\./g,'').replace(/\s+/g,' ').trim().toLowerCase();
 const ALIAS_PAIRS=[['Saurav Ganguly','Sourav Ganguly'],['A Kumble.','Anil Kumble'],['Ajanta Mendis','Ajantha Mendis'],['M Muralidaran','Muttiah Muralitharan'],['S. Sreesanth','S Sreesanth'],['Mohammad Shami','Mohammed Shami'],['Henrich Klaasen','Heinrich Klaasen']];
@@ -5278,16 +5268,11 @@ const total=t=>players(t).reduce((a,p)=>a+p.cost,0);
 const cnt=t=>players(t).length;
 const overseasCount=t=>players(t).filter(p=>p.c!=='IND').length;
 const bud=()=>isGuest()&&RM.roomBudget!=null?RM.roomBudget:BUDGET;
-const hasKeeper=t=>players(t).some(p=>p.keep);
-const ready=t=>cnt(t)===11&&total(t)<=bud()&&hasKeeper(t)&&overseasCount(t)<=4;
+const squadHasKeeper=t=>players(t).some(p=>p.keep);
+const ready=t=>cnt(t)===11&&total(t)<=bud()&&squadHasKeeper(t)&&overseasCount(t)<=4;
 const roomSquadReady=t=>cnt(t)>=15&&cnt(t)<=25;
 const sortOrder=ids=>ids.filter(Boolean).sort((a,b)=>(byN[b].bat-byN[b].bowl*.3)-(byN[a].bat-byN[a].bowl*.3)).concat(Array(11).fill('')).slice(0,11);
-const TN=['Thunder','Strikers','Royals','Titans','Warriors','Falcons','Chargers','Kings','Blasters','Panthers'];
 const newTeam=()=>({name:TN[teams.length%TN.length]+(teams.length>=TN.length?' '+(teams.length+1):''),ids:Array(11).fill('')});
-const saveTeams=()=>{try{localStorage.setItem('cricTeams2',JSON.stringify(teams))}catch{};const c=$id('codeOut');if(c)c.value=btoa(unescape(encodeURIComponent(JSON.stringify(teams))))};
-const saveMine=()=>LSset('cricMyTeam3',myTeam);
-const saveMySquad=()=>LSset('cricRoomSquad1',mySquad);
-
 // Squad list shown on the Squad screen: own teams (editable) + read-only teams
 function squadList(){const L=[];
  if(inRoom()){const me=myOwner();L.push({t:mySquad,own:true,label:isHost()?(mySquad.name||'My squad'):'My squad',mine:true});
@@ -5308,7 +5293,7 @@ function autoFill(t){const tk=owners(),free=POOL.filter(p=>!tk[p.n]).sort(()=>Ma
   const pick=free.filter(p=>!t.ids.includes(p.n)&&(p.c==='IND'||os<4)&&(i<6?p.bat>=70:needBowl?p.bowl>=70:true)).sort((a,b)=>Math.abs(a.cost-avg)-Math.abs(b.cost-avg))[0]||free.find(p=>!t.ids.includes(p.n)&&(p.c==='IND'||os<4))||free.find(p=>!t.ids.includes(p.n));
   if(!pick)break;t.ids[i]=pick.n;free.splice(free.indexOf(pick),1)}
  // Keep one specialist keeper in every auto-filled XI when an eligible player is available.
- if(!hasKeeper(t)){const os=overseasCount(t);const wk=free.filter(p=>p.keep&&!t.ids.includes(p.n)&&(p.c==='IND'||os<4)).sort((a,b)=>a.cost-b.cost)[0]||POOL.filter(p=>p.keep&&!tk[p.n]&&!t.ids.includes(p.n)&&(p.c==='IND'||os<4)).sort((a,b)=>a.cost-b.cost)[0]||POOL.filter(p=>p.keep&&!tk[p.n]&&!t.ids.includes(p.n)).sort((a,b)=>a.cost-b.cost)[0];
+ if(!squadHasKeeper(t)){const os=overseasCount(t);const wk=free.filter(p=>p.keep&&!t.ids.includes(p.n)&&(p.c==='IND'||os<4)).sort((a,b)=>a.cost-b.cost)[0]||POOL.filter(p=>p.keep&&!tk[p.n]&&!t.ids.includes(p.n)&&(p.c==='IND'||os<4)).sort((a,b)=>a.cost-b.cost)[0]||POOL.filter(p=>p.keep&&!tk[p.n]&&!t.ids.includes(p.n)).sort((a,b)=>a.cost-b.cost)[0];
   if(wk){const i=t.ids.findIndex(n=>!byN[n]||(!byN[n].keep&&(wk.c==='IND'||os<4||byN[n].c!=='IND')));const idx=i>=0?i:t.ids.findIndex(n=>!byN[n]||!byN[n].keep),old=idx>=0?byN[t.ids[idx]]:null;if(idx>=0&&total(t)-(old?old.cost:0)+wk.cost<=bud())t.ids[idx]=wk.n;else if(idx<0&&t.ids.length<11)t.ids.push(wk.n)}}
  repairBudget(t);t.ids=sortOrder(t.ids)}
 function repairBudget(t){const tk=owners();for(let k=0;k<200&&total(t)>bud();k++){const os=overseasCount(t),sl=t.ids.map((n,i)=>({i,p:byN[n]})).filter(x=>x.p).sort((a,b)=>b.p.cost-a.p.cost);let done=false;for(const x of sl){const bw=x.p.bowl>=70&&x.p.bat<70,c=POOL.filter(q=>!tk[q.n]&&!t.ids.includes(q.n)&&q.cost<x.p.cost&&(q.c==='IND'||os<4||x.p.c!=='IND')&&(bw?q.bowl>=70:q.bat>=70)).sort((a,b)=>b.cost-a.cost)[0];if(c){delete tk[x.p.n];tk[c.n]=1;t.ids[x.i]=c.n;done=true;break}}if(!done)break}}
@@ -5360,14 +5345,40 @@ function defaultImpact(squadIds,xiIds,batsFirst){
 function strength(t){const ps=players(t),avg=a=>a.length?Math.round(a.reduce((x,y)=>x+y,0)/a.length):0;
  const pace=ps.filter(p=>p.bowl>=60&&!p.sp),spin=ps.filter(p=>p.bowl>=60&&p.sp),death=ps.filter(p=>p.bw==='D'||p.bowl>=84);
  return{bat:avg(ps.map(p=>p.bat)),pace:avg(pace.map(p=>p.bowl)),spin:avg(spin.map(p=>p.bowl)),fld:avg(ps.map(p=>p.fd)),death:avg(death.map(p=>p.bowl)),bowlers:ps.filter(p=>p.bowl>=70).length,np:pace.length,ns:spin.length}}
-// after any change to a team
-function teamsChanged(t){if(t===mySquad){saveMySquad();RM.submitted=null;RM.note=''}else if(t===myTeam){saveMine();RM.submitted=null;RM.note=""}else saveTeams();if(isHost())pushState();chrome()}
+// ---------- player helpers ----------
+const playerRole=p=>p.keep?'keeper-batter':p.bat>=70&&p.bowl>=45?'all-rounder':p.bowl>p.bat?'bowler':'batter';
 
+// Model: text (DOM-free game logic moved out of ui.js; see tools/build.mjs DOM-token check)
+const PITCH_TXT={'Flat deck':'Hard and true. The bounce is even and the outfield is quick - expect big totals and plenty of boundaries.','Green seamer':'A green tinge and a hint of moisture. Seam and swing early on, so runs are hard to come by for the openers.','Dry turner':'Dry and starting to crack. Spinners come into the game from the first over and stroke-play gets harder.','Balanced':'An even surface with something for everyone. A fair contest between bat and ball.'};
+
+// ===================== rooms + Pick your XI =====================
+// Host is authoritative. Friends enter 15-25 player squads and submit them. Before each match:
+// host sets pitch + mode -> seeded toss -> toss winner picks bat/bowl -> both owners pick XI + impact -> match.
+const PITCH_NAMES=['Flat deck','Green seamer','Dry turner','Balanced'];
+// ---- PITCH (owner 2026-11-28): the HOME captain picks a score band + a type; the ground's usual pitch is selected first; a computer home side lets the engine pick.
+const PITCH_TYPE_TXT={flat:'Flat: true bounce, little help for bowlers.',seam:'Seamer: the new ball moves, pace bowlers get help.',spin:'Turner: grips and turns, spinners get help.',balanced:'Balanced: something for batters and bowlers.'};
+const parseOv=e=>{const [o,b]=String(e.ov||'0.0').split('.').map(Number);return{o:o||0,b:b||0}};
+const ovTxt=s=>{const [o,b]=String(s||'0.0').split('.').map(Number);return b===6?(o+1)+'.0':(o||0)+'.'+(b||0)};
+const ballsOf=s=>{const [o,b]=String(s||'0.0').split('.').map(Number);return(o||0)*6+(b||0)};
+const eventLabel=e=>e.k==='IN'?'NEW BATTER':e.k==='W'?(e.how==='ro'?'RUN OUT':'WICKET'):({4:'FOUR',6:'SIX',DROP:'DROPPED','50':'FIFTY','100':'HUNDRED'}[e.k]||null);
+function howText(e){const b=e.bowl,f=e.fl;return e.how==='b'?`b ${b}`:e.how==='lbw'?`lbw b ${b}`:e.how==='st'?`st ${f} b ${b}`:e.how==='ro'?`run out (${f})`:`c ${f} b ${b}`}
+// plain-text commentary (callers esc() it). Deterministic: picks are hashed from the ball, not random.
+function comm(e){const pk=a=>a[Math.floor(urand(String(e.ov)+e.bat+e.bowl)()*a.length)];
+ if(e.k==='50')return`Fifty for ${e.bat}! Bat raised to the dugout.`;if(e.k==='100')return`HUNDRED! ${e.bat} takes off the helmet. What an innings!`;
+ const lead=`${e.bowl}, ${e.dl}. ${e.bat} ${e.shot}`;
+ if(e.k==='6')return lead+pk([', and that is gone into the stands!',' - clean strike, six!']);
+ if(e.k==='4')return lead+(e.fpos?`. ${e.fpos} fumbles it and it runs away for four!`:'. Finds the gap, four!');
+ if(e.k==='B')return lead+(e.r?`. They run ${e.r}.`:'. Dot ball.');
+ if(e.k==='DROP')return lead+`. ${e.fl} drops the catch! Batter survives.`;
+ const how={b:'Stumps are shattered!',lbw:'Struck on the pad - that is plumb!',st:'The keeper whips the bails off!',ro:'Run out!',c:'Taken in the field!'};return lead+'. '+(how[e.how]||'Wicket!')}
+function injNews(i){if(!TOUR||!TOUR.inj)return'';return TOUR.inj.log.filter(e=>e.i===i).map(e=>`<div class="imp-line inj-news">${esc(injuryText(e))} (${esc(e.team)})</div>`).join('')}
+function pitchTxt(P){P=P||RM.prep;if(!P||P.pband<0||!PITCH_BANDS[P.pband]||!PITCH_TYPES[P.ptype])return'Home side picks';return PITCH_BANDS[P.pband].n+' '+PITCH_TYPES[P.ptype].n+' (par about '+PITCH_BANDS[P.pband].par+')'}
+const fmtNrr=n=>(n>=0?'+':'')+n.toFixed(3);
+
+// Model: tour (DOM-free game logic moved out of ui.js; see tools/build.mjs DOM-token check)
 // ---------- tournament state ----------
 let TOUR=null;
 const soloOn=()=>!inRoom()&&!!TOUR&&TOUR.solo===true;
-// room message sender; in single player (no room) host messages are checked the same way and handled here
-const rsend=m=>{if(Room.send(m))return true;if(soloOn()){const v=Room.validate(m,true);if(v){if(v.t==='matchPlay'||v.t==='impAsk'||v.t==='impSet'||v.t==='impSt'||v.t==='soAsk'||v.t==='soSt'||v.t==='soSet'||v.t==='swapSet')onRoomMsg(v,'solo');return true}}return false};
 function buildTour(seed,overs,rounds,list,st,keep){
  const ok=list.map(t=>({name:t.name,p:t.ids.map(n=>byN[n]).filter(Boolean)}));
  // a saved tournament keeps the level and batting engine it was started with (owner 2026-11-28: play 2 matches today, the rest later)
@@ -5409,24 +5420,355 @@ function agg(){const idx=revIdx(),key=(TOUR?TOUR.seed:'')+idx.join(',');if(AGG.k
 function potm(m){let best='-',score=-1;[[m.i1,m.i2],[m.i2,m.i1]].forEach(([a,b])=>{a.bs.forEach(p=>{const v=p.r+(p.r>=50?10:0);if(v>score){score=v;best=`${p.n} (${p.r} off ${p.b})`}});b.bw.forEach(w=>{const v=w.w*22-w.r*.3;if(v>score){score=v;best=`${w.n} (${w.w}/${w.r})`}})});return best}
 const topBat=m=>{let b=null;[m.i1,m.i2].forEach(i=>i.bs.forEach(p=>{if(p.out&&(!b||p.r>b.r||p.r===b.r&&p.b<b.b))b={...p,team:i.team}}));return b};
 const topBowl=m=>{let b=null;[m.i1,m.i2].forEach(i=>i.bw.forEach(p=>{if(!b||p.w>b.w||p.w===b.w&&p.r<b.r)b={...p,team:i===m.i1?m.B.name:m.A.name}}));return b};
+// ---------- Match Centre ----------
+const playedIdx=()=>TOUR?TOUR.ms.map((m,i)=>i).filter(i=>TOUR.st[i]!=='u'):[];
+// ---------- Fixtures / tournament setup ----------
+function allEntrants(){
+ if(inRoom()){const L=[{name:mySquad.name,n:cnt(mySquad),tot:0,ok:roomSquadReady(mySquad),owner:myOwner(),ownerId:Room.myId}];
+  Object.entries(RM.guestTeams).forEach(([id,g])=>L.push({name:g.name,n:g.ids.length,tot:0,ok:roomSquadReady({ids:g.ids}),owner:g.owner,ownerId:id}));
+  return L}
+ return teams.map(t=>({name:t.name,n:cnt(t),tot:total(t),ok:ready(t),owner:''}))}
+function readyList(){const L=[],used=new Set();const add=(name,ids,owner,ownerId)=>{let nm=name,k=2;while(used.has(nm))nm=(name.slice(0,34)+' ('+k++ +')');used.add(nm);const o={name:nm,ids:ids.slice()};if(owner)o.owner=owner;if(ownerId)o.ownerId=ownerId;L.push(o)};
+ if(inRoom()){if(roomSquadReady(mySquad))add(mySquad.name,mySquad.ids,myOwner(),Room.myId);
+  Object.entries(RM.guestTeams).forEach(([id,g])=>{if(roomSquadReady({ids:g.ids}))add(g.name,g.ids,g.owner,id)});
+  return L}
+ teams.filter(ready).forEach(t=>add(t.name,t.ids));return L}
+// ---- home grounds (owner 2026-11-28): every fixture has a ground and a home side (engine plan.fixtures[i].ground / .home)
+const gById=id=>typeof GROUNDS!=='undefined'&&id?GROUNDS.find(q=>q.id===id)||null:null;
+function gInfo(i){if(!TOUR||!TOUR.ms[i])return null;const x=TOUR.ms[i],fx=TOUR.plan&&TOUR.plan.fixtures&&TOUR.plan.fixtures[i];
+ let g=gById(x.ground)||(fx&&gById(fx.ground));
+ if(!g&&TOUR.plan&&TOUR.plan.teams&&x.A){const t=TOUR.plan.teams.find(q=>q.name===x.A.name);g=t&&gById(t.ground)}
+ return g?{id:g.id,n:g.n,city:g.city,usual:g.usual||{band:2,type:'balanced'},par:g.avg}:null}
+function homeOf(i){if(!TOUR||!TOUR.ms[i])return'';const x=TOUR.ms[i],fx=TOUR.plan&&TOUR.plan.fixtures&&TOUR.plan.fixtures[i];
+ if(x.home)return x.home;if(fx&&fx.home)return fx.home;return x.A&&x.A.name!=='TBD'&&gInfo(i)&&!/^Final$/.test(x.label||'')?x.A.name:''}
+function buildRoomTour(m){
+ const level='intl',fmt=m.fmt===1?1:2,plan=planTournament(m.teams,m.seed,m.overs,m.rounds,fmt===1?{physicsBat:m.physicsBat===true,doubleRR:false}:{physicsBat:m.physicsBat===true}); // fmt 1 = saved before home-and-away (single round robin), fmt 2 = home and away
+ const ms=plan.fixtures.map(fx=>({label:fx.label,ko:fx.ko,A:{name:fx.teamA||'TBD',p:[]},B:{name:fx.teamB||'TBD',p:[]},i1:null,i2:null,win:null,res:'',toss:'',cond:{pitch:PITCHES[3],form:{}},ground:fx.ground||'',home:fx.home||''}));
+ return{isRoom:true,fmt,inj:typeof injuryNew==='function'?injuryNew():null,seed:m.seed,overs:m.overs,rounds:m.rounds,level,plan,squads:m.teams.map(t=>({name:t.name,ids:t.ids.slice(),owner:t.owner||'',ownerId:t.ownerId||''})),teams:m.teams.map(t=>({name:t.name,ids:t.ids.slice()})),ms,st:plan.fixtures.map(()=>'u')}
+}
+// Injuries (room only). State lives on TOUR.inj (see src/injury.js). Every client updates it in applyMatchPlay.
+function injOutOf(sq){return sq&&TOUR&&TOUR.inj&&typeof injuredOf==='function'?injuredOf(TOUR.inj,sq.ids):[]}
+function injLeft(n){return TOUR&&TOUR.inj?TOUR.inj.out[n]|0:0}
+function fitIds(sq){if(!sq)return[];const out=injOutOf(sq);if(!out.length)return sq.ids;const f=sq.ids.filter(n=>!out.includes(n));return f.length>=11?f:sq.ids}
+function seatId(sq){if(!sq||!hasRoom())return'';const ms=Room.members;if(sq.ownerId&&(sq.ownerId===Room.myId||ms.some(x=>x.id===sq.ownerId)))return sq.ownerId;
+ if(sq.owner&&TOUR&&TOUR.squads){const m=ms.find(x=>x.name===sq.owner&&!TOUR.squads.some(o=>o!==sq&&o.ownerId===x.id));return m?m.id:''}return''}
+function isMyRoomSquad(sq){if(!sq)return false;if(soloOn())return sq.name===TOUR.mine;if(sq.ownerId||sq.owner){const id=seatId(sq);return!!id&&id===Room.myId}return isHost()&&sq.name===mySquad.name}
+function matchSquads(fi){if(!TOUR||!TOUR.isRoom)return null;const m=TOUR.ms[fi];if(!m)return null;const mp=TOUR.mp&&TOUR.mp[fi],an=mp&&mp.nA||m.A.name,bn=mp&&mp.nB||m.B.name; // after the match m.A is the side that batted first; the squads A/B stay as they were when the match started
+ return{m,sqA:TOUR.squads.find(t=>t.name===an),sqB:TOUR.squads.find(t=>t.name===bn)}}
+function seededTossWinner(fi){const seed=TOUR&&TOUR.plan?TOUR.plan.seed:(TOUR?TOUR.seed:'');return rng(seed+'|toss|'+fi)()<.5?'A':'B'}
+// ===== Manual impact player (room Full match; owner 2026-11-27) =====
+// At the innings break of a room Full match, the two playing owners choose the impact swap (45 s, then the auto rule).
+// Innings 1 never depends on the impact choice, so every client replays playFixture with the host's final choice
+// (impSet) and gets the same second innings. Fielding counts: the sub fields, the player taken out does not.
+// impact swap (engine B): old form {sub,out} = swap at the innings break; new form {subs,in,out,at} = swap in the match (Impact button)
+function impOpt(m,side){const sw=side==='A'?m.swapA:m.swapB,subs=side==='A'?m.subsA:m.subsB;
+ if(sw&&sw.in&&sw.out){const o={in:sw.in,out:sw.out,at:{inn:sw.inn===1?1:2,over:sw.over|0,wkt:!!sw.wkt}};if(sw.wk!=null)o.at.wk=sw.wk;if(Array.isArray(subs)&&subs.length)o.subs=subs.slice(0,5);return o}
+ return{sub:(side==='A'?m.impA:m.impB)||'',out:(side==='A'?m.outA:m.outB)||''}}
+// the engine puts k:'IMP' events into the ball lists; the UI keeps them out of the ball lists (inn.impEv) and attaches them to the next ball (e._imp) so every ball consumer stays simple
+function normImp(res){const inns=[res.i1,res.i2,...(res.so||[]).flatMap(r=>[r.inA,r.inB])];
+ for(const inn of inns){if(!inn||!Array.isArray(inn.ev)||!inn.ev.some(e=>e.k==='IMP'))continue;const out=[];let pend=[];inn.impEv=[];
+  for(const e of inn.ev){if(e.k==='IMP'){pend.push(e);inn.impEv.push(e);continue}if(pend.length){e._imp=pend;pend=[]}out.push(e)}
+  if(pend.length&&out.length)out[out.length-1]._impAfter=pend;inn.ev=out}
+ return res}
+function fixtureRun(m,ms){const opts={...(m.so&&m.so.A&&m.so.B?{so:{A:{bat:m.so.A.bat.slice(),bowl:m.so.A.bowl},B:{bat:m.so.B.bat.slice(),bowl:m.so.B.bowl}}}:{}),impact:{A:impOpt(m,'A'),B:impOpt(m,'B')}};
+ if(Number.isInteger(m.pband)&&m.pband>=0&&PITCH_BANDS[m.pband]&&PITCH_TYPES[m.ptype])opts.pitch={band:m.pband,type:m.ptype};else if(Number.isInteger(m.pitch)&&m.pitch>=0&&m.pitch<=3)opts.pitch=m.pitch;
+ if(m.batFirst==='A'||m.batFirst==='B'){opts.toss={batFirst:m.batFirst};if(m.tossWinner==='A'||m.tossWinner==='B')opts.toss.winner=m.tossWinner}
+ return normImp(playFixture(TOUR.plan,m.fi,{name:ms.sqA.name,p:m.xiA.map(n=>byN[n]).filter(Boolean)},{name:ms.sqB.name,p:m.xiB.map(n=>byN[n]).filter(Boolean)},opts))}
+function clearTossTimers(){if(RM._tossTimer){clearTimeout(RM._tossTimer);RM._tossTimer=null}if(RM._tossTick){clearInterval(RM._tossTick);RM._tossTick=null}}
+function applyMatchPlay(m){
+ if(!TOUR||!TOUR.isRoom||!TOUR.plan)return;let ms=matchSquads(m.fi);
+ if(ms&&(!ms.sqA||!ms.sqB)&&TOUR.plan.fixtures[m.fi]&&TOUR.plan.fixtures[m.fi].ko){for(let j=0;j<m.fi;j++)if(TOUR.st[j]!=='u')TOUR.st[j]='r';syncRoomKnockouts();ms=matchSquads(m.fi)}
+ if(!ms||!ms.sqA||!ms.sqB)return;
+ const res=fixtureRun(m,ms);(TOUR.mp=TOUR.mp||{})[m.fi]={...m,injBefore:{A:injOutOf(ms.sqA),B:injOutOf(ms.sqB)},nA:ms.sqA.name,nB:ms.sqB.name};
+ TOUR.ms[m.fi]=res;if(TOUR.st[m.fi]==='u')TOUR.st[m.fi]='h';
+ if(TOUR.inj&&typeof injuryAfterMatch==='function'&&!(TOUR.inj.done=TOUR.inj.done||{})[m.fi]&&(TOUR.inj.done[m.fi]=1))injuryAfterMatch(TOUR.inj,TOUR.plan.seed,m.fi,[{name:ms.sqA.name,squad:ms.sqA.ids,xi:m.xiA},{name:ms.sqB.name,squad:ms.sqB.ids,xi:m.xiB}],m.inj!==false);
+ if(m.silent){saveTour();if(RM.revUpto)BUS.emit('applyReveal',{upto:RM.revUpto});return}
+ clearTossTimers();RM.prep=null;RM.xiDraft=null;saveTour();if(RM.revUpto)BUS.emit('applyReveal',{upto:RM.revUpto});
+ if(soloOn())soloAdvance();
+ BUS.emit('matchApplied',{fi:m.fi,mode:m.mode})
+}
+
+// ===== Resume a saved room tournament (owner 2026-11-28) =====
+function loadRoomSave(){
+ const s=LSget('cricRoomTour1',null);
+ try{
+  if(!s||s.v!==1||typeof s.seed!=='string'||s.seed.length>40||![5,10,20,50].includes(s.overs)||![1,2].includes(s.rounds)||!Array.isArray(s.teams)||s.teams.length<2||s.teams.length>16)return null;
+  const teams=s.teams.map(t=>Room._team(t,true));if(teams.some(t=>!t||t.ids.length<11))return null;
+  const mp={};Object.keys(s.mp||{}).forEach(k=>{const m=Room.validate({...s.mp[k],t:'matchPlay',fi:+k,silent:true},true);if(m)mp[+k]=m});
+  const fmt=s.fmt===2?2:1,total=planTournament(teams,s.seed,s.overs,s.rounds,fmt===1?{doubleRR:false}:{}).fixtures.length,played=Object.keys(mp).length;
+  return{fmt,seed:s.seed,overs:s.overs,rounds:s.rounds,level:s.level==='ipl'?'ipl':'intl',phys:true,host:String(s.host||''),teams,mp,st:Array.isArray(s.st)?s.st.map(x=>x==='r'||x==='h'?x:'u'):[],total,played}}
+ catch(e){console.warn('saved room not read',e);return null}}
+
+// Model: career (DOM-free game logic moved out of ui.js; see tools/build.mjs DOM-token check)
+// ===== SINGLE PLAYER CAREER (owner 2026-11-28) =====
+// You captain ONE random club in a league. Squads are dealt from POOL by a saved seed (same seed, same clubs).
+// There is no draft. Matches run through the same path as rooms (planTournament + playFixture, see applyMatchPlay).
+// Matches between other clubs are played at once in the background; you pick the XI + impact player for your own matches.
+const SOLO_NAMES=['Harbour Hawks','Steel City Kings','Monsoon Riders','Capital Titans','Coastal Chargers','Highland Lions','River Blasters','Sunrise Falcons','Desert Panthers','Lakeside Wolves'];
+const SOLO_CLUBS=8;
+const shuf=(a,r)=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const soloPower=ids=>defaultXI(ids).map(n=>byN[n]).reduce((a,p)=>a+p.bat+p.bowl*.6,0);
+function genSquads(seed){
+ const names=shuf(SOLO_NAMES.slice(),urand(seed+':names')).slice(0,SOLO_CLUBS);let best=null;
+ for(let k=0;k<60;k++){
+  const r=urand(seed+':sq:'+k),pool=shuf(POOL.slice(),r),used=new Set(),sq=names.map(name=>({name,ids:[]})),size=sq.map(()=>15+Math.floor(r()*3));
+  const grab=(t,i,pred,n)=>{let c=0;for(const p of pool){if(c>=n||t.ids.length>=size[i])break;if(used.has(p.n)||!pred(p))continue;used.add(p.n);t.ids.push(p.n);c++}};
+  [[p=>p.keep,1],[p=>p.bowl>=70&&!p.keep,2],[p=>p.bat>=75&&!p.keep&&p.c==='IND',2],[p=>p.bowl>=60&&!p.keep,2],[p=>p.bat>=70&&!p.keep,2],[p=>p.c==='IND',3],[()=>true,99]].forEach(([pred,n])=>sq.forEach((t,i)=>grab(t,i,pred,n)));
+  const ok=sq.every(t=>{const xi=defaultXI(t.ids).map(n=>byN[n]);return t.ids.length>=15&&xi.length===11&&xi.some(p=>p.keep)&&xi.filter(p=>p.bowl>=60).length>=5&&xi.filter(p=>p.c!=='IND').length<=4&&t.ids.filter(n=>byN[n].c==='IND').length>=8});
+  if(!ok)continue;
+  const pw=sq.map(t=>soloPower(t.ids)),spread=Math.max(...pw)-Math.min(...pw);
+  if(!best||spread<best.spread)best={spread,sq}}
+ if(!best)throw new Error('could not deal squads');
+ return best.sq.map(t=>({name:t.name,ids:t.ids.slice().sort((a,b)=>(byN[b].bat-byN[b].bowl*.3)-(byN[a].bat-byN[a].bowl*.3))}))}
+function buildSolo(c){
+ const t=buildRoomTour({fmt:c.fmt===1?1:2,seed:c.seed,overs:c.overs,rounds:1,level:c.level,physicsBat:c.phys,teams:c.teams.map(x=>({name:x.name,ids:x.ids.slice()}))});
+ t.solo=true;t.mine=c.mine;t.intro=!!c.intro;t.physicsBat=true;return t}
+const soloMine=()=>soloOn()?TOUR.squads.find(q=>q.name===TOUR.mine)||null:null;
+// play saved matches again, in order and without highlights (saved careers)
+function replayMatches(mp,st){
+ const was=RM.resuming;RM.resuming=true;
+ try{const keys=Object.keys(mp||{}).map(Number).filter(i=>Number.isInteger(i)&&i>=0&&i<TOUR.ms.length).sort((a,b)=>a-b);
+  for(const fi of keys){const m=Room.validate({...mp[fi],t:'matchPlay',fi,silent:true},true);if(m)applyMatchPlay(m)}
+  if(Array.isArray(st))for(let i=0;i<TOUR.st.length;i++){if(TOUR.st[i]==='u')continue;TOUR.st[i]=st[i]==='r'?'r':'h'}
+  syncRoomKnockouts()}
+ finally{RM.resuming=was}}
+function loadCareer(){
+ const s=LSget('cricTour3',null);
+ try{
+  if(!s||s.solo!==1||typeof s.seed!=='string'||s.seed.length>40||!Array.isArray(s.teams)||s.teams.length<2||s.teams.length>16||![5,10,20,50].includes(s.overs))return false;
+  const teams=s.teams.filter(t=>t&&typeof t.name==='string'&&t.name.length<=40&&Array.isArray(t.ids)&&t.ids.length>=11&&t.ids.length<=25&&t.ids.every(n=>byN[n]));
+  if(teams.length!==s.teams.length||!teams.some(t=>t.name===s.mine))return false;
+  BUS.emit('closeHL');
+  TOUR=buildSolo({fmt:s.fmt===2?2:1,seed:s.seed,overs:s.overs,level:s.level==='ipl'?'ipl':'intl',phys:true,teams:teams.map(t=>({name:t.name,ids:t.ids.slice()})),mine:s.mine,intro:s.intro===true});
+  RM.prep=null;RM.xiDraft=null;S.cm=null;
+  replayMatches(s.mp,s.st);if(TOUR.intro)soloAdvance();return true}
+ catch(e){console.warn('saved career not restored',e);TOUR=null;return false}}
+function newCareer(){
+ const seed=String(Math.floor(Math.random()*1e9)),teams=genSquads(seed),mine=teams[Math.floor(urand(seed+':mine')()*teams.length)].name;
+ const ov=[5,10,20,50].includes(SET.overs)?SET.overs:20;
+ BUS.emit('closeHL');
+ TOUR=buildSolo({fmt:2,seed,overs:ov,level:SET.level==='ipl'?'ipl':'intl',phys:true,teams,mine,intro:false});
+ RM.prep=null;RM.xiDraft=null;S.cm=null;S.seedIn='';S.sqc=0;S.inbox='';saveTour();
+ try{localStorage.removeItem('cricSoloXI1')}catch{}}
+const ensureCareer=()=>{if(!TOUR&&!inRoom()&&!loadCareer())newCareer()};
+// a room opens: park the career (it is already saved) so the room has an empty slate
+function parkCareer(){if(TOUR&&TOUR.solo){BUS.emit('closeHL');saveTour();TOUR=null;RM.prep=null;RM.xiDraft=null;S.cm=null}}
+// after a room closes or the player leaves it: bring the saved career back
+function backToCareer(){if(TOUR&&TOUR.solo)return;TOUR=null;RM.prep=null;RM.xiDraft=null;S.cm=null;if(!loadCareer())newCareer()}
+function soloAutoPlay(i,ms){const w=seededTossWinner(i),bf=w==='A'?'B':'A',xiA=defaultXI(fitIds(ms.sqA)),xiB=defaultXI(fitIds(ms.sqB));
+ applyMatchPlay({t:'matchPlay',fi:i,xiA,xiB,impA:defaultImpact(fitIds(ms.sqA),xiA,bf==='A'),impB:defaultImpact(fitIds(ms.sqB),xiB,bf==='B'),pitch:-1,mode:'highlights',tossWinner:w,batFirst:bf,inj:true,silent:true});
+ TOUR.st[i]='r';syncRoomKnockouts();saveTour()}
+// matches between other clubs are played in the background (results shown at once); stop at your own match
+let SOLO_BUSY=false;
+function soloAdvance(){if(!soloOn()||SOLO_BUSY)return;SOLO_BUSY=true;
+ try{let guard=0;
+  while(guard++<200){const i=nextIdx();if(i<0||!known(i))break;const ms=matchSquads(i);if(!ms||!ms.sqA||!ms.sqB)break;if(isMyRoomSquad(ms.sqA)||isMyRoomSquad(ms.sqB))break;soloAutoPlay(i,ms)}}
+ finally{SOLO_BUSY=false}}
+// the owner's XI choice must stay valid: AI sides are ready with their own default XI
+function soloAiReady(fi){const ms=matchSquads(fi);if(!ms||!RM.prep)return;
+ for(const s of['A','B']){const sq=s==='A'?ms.sqA:ms.sqB;if(!sq||isMyRoomSquad(sq))continue;const fit=fitIds(sq),xi=defaultXI(fit);RM.prep['xi'+s]=xi;RM.prep['imp'+s]=defaultImpact(fit,xi,RM.prep.batFirst===s);RM.prep['ready'+s]=true}}
+function careerSet(k,v){if(!soloOn()||TOUR.intro)return;
+ if(k==='overs'&&[5,10,20,50].includes(v))SET.overs=v;else if(k==='level')SET.level=v==='ipl'?'ipl':'intl';else if(k==='phys')SET.phys=!!v;else return;
+ LSset('cricSet3',SET);
+ TOUR=buildSolo({fmt:TOUR.fmt,seed:TOUR.seed,overs:SET.overs,level:SET.level==='ipl'?'ipl':'intl',phys:true,teams:TOUR.teams,mine:TOUR.mine,intro:false});saveTour();BUS.emit('changed')}
+
+// Model: roomflow (DOM-free game logic moved out of ui.js; see tools/build.mjs DOM-token check)
+// Room and match-prep flow: toss, pitch, XI, Super Over picks, Impact picks, in-match swap, tournament start and reveal.
+// Every client runs the same handlers on the same messages, so rooms replay identically. The model never touches the page:
+// it asks the screen to react with BUS events.
+//   'toast' {msg,bad?}   'changed' (re-render)   'go' {page}   'closeHL'   'screenSync' {noHL?} (top bar + re-render)
+//   'roomMsg' {m,from}   solo mode: a host message the model sends to itself; the screen dispatches it to onRoomMsg
+//   'hl' {cmd:'card',kind:'so'|'imp'|'sw'}               redraw the pick card of the open highlight player
+//   'hl' {cmd:'phase',phase:'superover'|'impact'}        the highlight player waits for the picks
+//   'hl' {cmd:'matchSet',kind:'so'|'imp'|'sw',fi,res,...} the match was replayed with new picks: the open player takes the new result
+//   'hlNow' q   the screen fills q.hl = {mi,mode,slave,replay,phase} for the open highlight player, or null (a pull, like a getter)
+const hlNow=()=>{const q={hl:null};BUS.emit('hlNow',q);return q.hl};
+
+// room message sender; in single player (no room) host messages are checked the same way and handled here
+const rsend=m=>{if(Room.send(m))return true;if(soloOn()){const v=Room.validate(m,true);if(v){if(v.t==='matchPlay'||v.t==='impAsk'||v.t==='impSet'||v.t==='impSt'||v.t==='soAsk'||v.t==='soSt'||v.t==='soSet'||v.t==='swapSet')BUS.emit('roomMsg',{m:v,from:'solo'});return true}}return false};
+
+// ---------- tournament start and reveal ----------
+function applyTour(m){BUS.emit('closeHL');try{const roomMode=inRoom()||m.teams.some(t=>t.ids.length>11);TOUR=roomMode?buildRoomTour(m):buildTour(m.seed,m.overs,m.rounds,m.teams.map(t=>({name:t.name,ids:t.ids})))}catch(e){console.error(e);BUS.emit('toast',{msg:'Could not build that tournament',bad:true});return}
+ RM.prep=null;RM.xiDraft=null;RM.revUpto=0;saveTour();S.confirmOff=false;S.cm=null;S.seedIn='';BUS.emit('toast',{msg:'Tournament ready: '+TOUR.ms.length+' matches'});
+ if(TOUR.isRoom){ensurePrep(0);if(isHost())sendPrep();BUS.emit('go',{page:'xi'})}else BUS.emit('go',{page:'fixtures'})}
+function sendReveal(){if(!isHost()||!TOUR)return;let u=0;while(u<TOUR.st.length&&TOUR.st[u]==='r')u++;if(u>(RM.lastUpto||0)||u===TOUR.st.length){RM.lastUpto=u;Room.send({t:'reveal',upto:u})}}
+function revealMatch(i,quiet){if(!TOUR||TOUR.st[i]==='r')return;TOUR.st[i]='r';syncRoomKnockouts();if(soloOn())soloAdvance();saveTour();sendReveal();if(!quiet)BUS.emit('screenSync',{noHL:true})}
+
+// ---------- match prep: home side, pitch, toss, XI ----------
+function isSideConnected(sq){return soloOn()?isMyRoomSquad(sq):!!seatId(sq)}
+function homeInfo(fi){const h=homeOf(fi),ms=matchSquads(fi);if(!ms)return{name:h,human:false,mine:false,side:'',sq:null};
+ const sq=ms.sqA&&ms.sqA.name===h?ms.sqA:ms.sqB&&ms.sqB.name===h?ms.sqB:null,side=sq?(sq===ms.sqA?'A':'B'):'',mine=!!sq&&isMyRoomSquad(sq);
+ return{name:h,sq,side,mine,human:!!sq&&(mine||isSideConnected(sq))}}
+function onGuestPitch(from,msg){if(!isHost()||!TOUR||!TOUR.isRoom||!RM.prep||msg.fi!==RM.prep.fi||RM.prep.phase!=='setup')return;const hi=homeInfo(msg.fi);if(!hi.human||hi.mine||!hi.sq||seatId(hi.sq)!==from||RM.prep.pready)return;
+ if(PITCH_BANDS[msg.band])RM.prep.pband=msg.band;if(PITCH_TYPES[msg.type])RM.prep.ptype=msg.type;if(msg.ready===true)RM.prep.pready=true;sendPrep();if(S.page==='xi')BUS.emit('changed')}
+function ensurePrep(fi){if(!RM.prep||RM.prep.fi!==fi){clearTossTimers();RM.prep={fi,pitch:-1,pband:-1,ptype:'',pready:false,mode:'highlights',phase:'setup',tossWinner:'',tossChoice:'',batFirst:'',tossDeadline:0,readyA:false,readyB:false,xiA:null,xiB:null,impA:'',impB:'',inj:true};
+  const hi=homeInfo(fi),g=gInfo(fi);if(hi.human&&g){RM.prep.pband=g.usual.band;RM.prep.ptype=g.usual.type}}}
+function sendPrep(){if(!isHost()||!RM.prep)return;Room.send({t:'matchPrep',fi:RM.prep.fi,pitch:RM.prep.pitch,pband:RM.prep.pband,ptype:RM.prep.ptype||'',pready:!!RM.prep.pready,mode:RM.prep.mode,phase:RM.prep.phase||'setup',tossWinner:RM.prep.tossWinner||'',tossChoice:RM.prep.tossChoice||'',batFirst:RM.prep.batFirst||'',tossDeadline:RM.prep.tossDeadline||0,readyA:!!RM.prep.readyA,readyB:!!RM.prep.readyB,inj:RM.prep.inj!==false})}
+const XIKEY=()=>soloOn()?'cricSoloXI1':'cricRoomXI1';
+function ensureXIDraft(fi,sq,batsFirst){
+ if(!sq)return null;
+ if(!RM.xiDraft||RM.xiDraft.fi!==fi||RM.xiDraft.teamName!==sq.name){
+  const fit=fitIds(sq);let xi=defaultXI(fit),impact=defaultImpact(fit,xi,batsFirst);
+  const sv=LSget(XIKEY(),null);if(sv&&sv.seed===TOUR.seed&&sv.fi===fi&&sv.teamName===sq.name&&Array.isArray(sv.xi)&&sv.xi.length<=11&&sv.xi.every(n=>sq.ids.includes(n)&&!injLeft(n))&&(!sv.impact||sq.ids.includes(sv.impact))){xi=sv.xi.slice();impact=sv.impact||''}
+  let subs=autoSubs(fit,xi,batsFirst);if(sv&&sv.seed===TOUR.seed&&sv.fi===fi&&sv.teamName===sq.name&&Array.isArray(sv.subs)){const ok=sv.subs.filter(x=>byN[x]&&sq.ids.includes(x)&&!xi.includes(x)&&!injLeft(x)).slice(0,5);if(ok.length)subs=ok}
+  if(impact&&!subs.includes(impact)){if(subs.length>=5)subs.pop();subs.unshift(impact)}
+  RM.xiDraft={fi,teamName:sq.name,xi,impact,subs,ready:false};
+ }
+ return RM.xiDraft;
+}
+function resolveToss(fi,choice){
+ if(!isHost()||!RM.prep||RM.prep.fi!==fi)return;
+ clearTossTimers();
+ const c=choice==='bat'?'bat':'bowl',w=RM.prep.tossWinner||'A';
+ RM.prep.tossChoice=c;RM.prep.batFirst=c==='bat'?w:(w==='A'?'B':'A');RM.prep.phase='xi';RM.prep.tossDeadline=0;
+ if(soloOn())soloAiReady(fi);
+ sendPrep();if(S.page==='xi')BUS.emit('changed');
+}
+function onGuestToss(from,msg){
+ if(!isHost()||!TOUR||!TOUR.isRoom)return;const fi=nextIdx();if(msg.fi!==fi)return;
+ ensurePrep(fi);if(RM.prep.phase!=='toss')return;const ms=matchSquads(fi);if(!ms)return;
+ const winSq=RM.prep.tossWinner==='A'?ms.sqA:ms.sqB;if(!winSq||seatId(winSq)!==from)return;
+ resolveToss(fi,msg.choice);
+}
+function launchRoomMatch(useDefaults){
+ if(!isHost()||!TOUR||!TOUR.isRoom)return;const fi=nextIdx();if(fi<0||!known(fi))return;ensurePrep(fi);
+ if(RM.prep.phase!=='xi'||!RM.prep.batFirst){BUS.emit('toast',{msg:'Complete the toss first',bad:true});return}
+ const ms=matchSquads(fi);if(!ms||!ms.sqA||!ms.sqB)return;
+ const xiA=RM.prep.readyA&&RM.prep.xiA?RM.prep.xiA.slice():defaultXI(fitIds(ms.sqA));
+ const impA=RM.prep.readyA?RM.prep.impA||'':defaultImpact(fitIds(ms.sqA),xiA,RM.prep.batFirst==='A');
+ const xiB=RM.prep.readyB&&RM.prep.xiB?RM.prep.xiB.slice():defaultXI(fitIds(ms.sqB));
+ const impB=RM.prep.readyB?RM.prep.impB||'':defaultImpact(fitIds(ms.sqB),xiB,RM.prep.batFirst==='B');
+ if(!useDefaults&&(!RM.prep.readyA||!RM.prep.readyB)){BUS.emit('toast',{msg:'Waiting for both owners to be ready',bad:true});return}
+ const subsA=RM.prep.readyA&&RM.prep.subsA?RM.prep.subsA.slice():autoSubs(fitIds(ms.sqA),xiA,RM.prep.batFirst==='A'),subsB=RM.prep.readyB&&RM.prep.subsB?RM.prep.subsB.slice():autoSubs(fitIds(ms.sqB),xiB,RM.prep.batFirst==='B');
+ const hi=homeInfo(fi),msg={t:'matchPlay',fi,xiA,xiB,impA,impB,subsA,subsB,pitch:-1,pband:hi.human?RM.prep.pband:-1,ptype:hi.human?RM.prep.ptype:'',mode:RM.prep.mode,tossWinner:RM.prep.tossWinner||'',batFirst:RM.prep.batFirst||'',inj:RM.prep.inj!==false};
+ if(!Room.send(msg))applyMatchPlay(msg);
+}
+function onGuestXI(from,msg){
+ if(!isHost()||!TOUR||!TOUR.isRoom)return;const fi=nextIdx();if(msg.fi!==fi||!RM.prep||RM.prep.phase!=='xi')return;const ms=matchSquads(fi);if(!ms)return;
+ const side=ms.sqA&&seatId(ms.sqA)===from?'A':ms.sqB&&seatId(ms.sqB)===from?'B':null;if(!side)return;
+ const sq=side==='A'?ms.sqA:ms.sqB,sqSet=new Set(sq.ids);
+ if(!Array.isArray(msg.ids)||msg.ids.length!==11||new Set(msg.ids).size!==11||msg.ids.some(n=>!sqSet.has(n)))return;
+ const imp=msg.impact||'',batsFirst=side===RM.prep.batFirst;
+ if(!impactCheck(sq.ids,msg.ids,imp,batsFirst).ok)return;
+ if(msg.ids.some(n=>injLeft(n))||injLeft(imp))return;
+ ensurePrep(fi);RM.prep['xi'+side]=msg.ids.slice();RM.prep['imp'+side]=imp;RM.prep['subs'+side]=(Array.isArray(msg.subs)?msg.subs:[]).filter(x=>sqSet.has(x)&&!msg.ids.includes(x)&&!injLeft(x)).slice(0,5);RM.prep['ready'+side]=true;sendPrep();if(S.page==='xi')BUS.emit('changed');
+}
+
+// ===== SUPER OVER picks (owner 2026-11-28): on a tie each human captain picks 3 batters + 1 bowler and presses READY; the host can FORCE START; computer sides pick at once. No timers.
+function soNeeded(){const hl=hlNow();if(!hl||!TOUR||!TOUR.isRoom||!isHost()||hl.slave||hl.replay)return false;const mp=TOUR.mp&&TOUR.mp[hl.mi];if(!mp||mp.soSet)return false;const ms=matchSquads(hl.mi);return!!(ms&&((ms.sqA&&isSideConnected(ms.sqA))||(ms.sqB&&isSideConnected(ms.sqB))))}
+const soAutoPick=(fi,side)=>{const r=TOUR.ms[fi]&&TOUR.ms[fi].so&&TOUR.ms[fi].so[0],p=r&&r.picks&&r.picks[side];return p?{bat:p.bat.slice(),bowl:p.bowl}:{bat:[],bowl:''}};
+function soCheck(info,pk){if(!pk||!Array.isArray(pk.bat)||pk.bat.length!==3||new Set(pk.bat).size!==3)return{ok:false,err:'Pick 3 different batters.'};
+ if(!pk.bat.every(n=>info.xi.includes(n)))return{ok:false,err:'Batters must be in your XI.'};if(!pk.bowl||!info.xi.includes(pk.bowl))return{ok:false,err:'Pick a bowler from your XI.'};return{ok:true}}
+function soAsk(m){const hl=hlNow();if(!hl||hl.mi!==m.fi||!TOUR.mp||!TOUR.mp[m.fi])return;const side=impMySide(m.fi),d=side?soAutoPick(m.fi,side):{bat:[],bowl:''};RM.soView={fi:m.fi,pick:{bat:d.bat.slice(),bowl:d.bowl},sent:false,st:null};BUS.emit('hl',{cmd:'card',kind:'so'})}
+function soStSend(){const c=RM.so;if(!c)return;const ms=matchSquads(c.fi);if(!ms)return;rsend({t:'soSt',fi:c.fi,rA:!!c.A,rB:!!c.B,nA:ms.sqA.name,nB:ms.sqB.name,aA:!!(c.A&&c.A.auto),aB:!!(c.B&&c.B.auto)})}
+function onSoSt(m){const v=RM.soView;if(!v||v.fi!==m.fi)return;v.st={A:{name:m.nA,ready:m.rA,auto:m.aA},B:{name:m.nB,ready:m.rB,auto:m.aB}};BUS.emit('hl',{cmd:'card',kind:'so'})}
+function soPause(tok){return new Promise(res=>{const fi=hlNow().mi,ms=matchSquads(fi);if(!ms){res();return}
+ RM.so={fi,A:null,B:null,res,tok};BUS.emit('hl',{cmd:'phase',phase:'superover'});
+ for(const side of['A','B']){const sq=side==='A'?ms.sqA:ms.sqB;if(!(sq&&isSideConnected(sq)))RM.so[side]={...soAutoPick(fi,side),auto:true}}
+ rsend({t:'soAsk',fi});soStSend();soDone()})}
+function soDone(){const c=RM.so;if(!c||!c.A||!c.B)return;RM.so=null;
+ const cl=p=>({bat:p.bat.slice(),bowl:p.bowl});rsend({t:'soSet',fi:c.fi,A:cl(c.A),B:cl(c.B)});c.res()}
+function onGuestSo(from,msg){const c=RM.so;if(!isHost()||!c||msg.fi!==c.fi)return;const ms=matchSquads(c.fi);if(!ms)return;
+ const side=ms.sqA&&seatId(ms.sqA)===from?'A':ms.sqB&&seatId(ms.sqB)===from?'B':null;if(!side||c[side])return;
+ const info=impInfo(c.fi,side),pk={bat:msg.bat,bowl:msg.bowl};c[side]=soCheck(info,pk).ok?{bat:msg.bat.slice(),bowl:msg.bowl}:{...soAutoPick(c.fi,side),auto:true};soStSend();soDone()}
+// every client: replay with the final picks; the normal innings are unchanged, so playback continues from the tie
+function applySoSet(m){RM.soView=null;if(!TOUR||!TOUR.isRoom||!TOUR.mp||!TOUR.mp[m.fi])return;const ms=matchSquads(m.fi);if(!ms||!ms.sqA||!ms.sqB)return;
+ const mp={...TOUR.mp[m.fi],so:{A:m.A,B:m.B},soSet:true},res=fixtureRun(mp,ms);TOUR.mp[m.fi]=mp;TOUR.ms[m.fi]=res;saveTour();
+ BUS.emit('hl',{cmd:'matchSet',kind:'so',fi:m.fi,res})}
+
+// ===== IMPACT button (Full match, engine B): swap one of your 5 subs in at the next over end / next wicket / innings break =====
+function swapSide(){const hl=hlNow();if(!hl||hl.mode!=='full'||hl.replay||!TOUR||!TOUR.isRoom)return null;const side=impMySide(hl.mi),mp=TOUR.mp&&TOUR.mp[hl.mi];if(!side||!mp)return null;
+ if(side==='A'?mp.swapA:mp.swapB)return null;const subs=side==='A'?mp.subsA:mp.subsB;return subs&&subs.length?side:null}
+function swapCheck(info,inn,out){if(!inn||!info||!info.bench.includes(inn))return{ok:false,err:'Pick one of your impact subs.'};if(!info.xi.includes(out))return{ok:false,err:'Pick the XI player who goes out.'};
+ const os=info.xi.filter(n=>n!==out).map(x=>byN[x]).filter(p=>p.c!=='IND').length+(byN[inn].c!=='IND'?1:0);if(os>4)return{ok:false,err:`Overseas limit: ${os}/4 overseas after the swap.`};return{ok:true}}
+function hostSwap(side,m){const info=impInfo(m.fi,side),mp=TOUR.mp&&TOUR.mp[m.fi];if(!info||!mp||(side==='A'?mp.swapA:mp.swapB)||!swapCheck(info,m.in,m.out).ok)return;
+ rsend({t:'swapSet',fi:m.fi,side,in:m.in,out:m.out,inn:m.inn,over:m.over,wkt:!!m.wkt,...(m.wk!=null?{wk:m.wk}:{})})}
+function onGuestSwap(from,msg){if(!isHost()||!TOUR||!TOUR.isRoom)return;const ms=matchSquads(msg.fi);if(!ms)return;const side=ms.sqA&&seatId(ms.sqA)===from?'A':ms.sqB&&seatId(ms.sqB)===from?'B':null;if(!side)return;hostSwap(side,msg)}
+// every client: replay the match with the swap; the balls before the swap are identical, so playback goes on from where it is
+function applySwapSet(m){const wasMine=!!(RM.swView&&RM.swView.fi===m.fi);RM.swView=null;if(!TOUR||!TOUR.isRoom||!TOUR.mp||!TOUR.mp[m.fi])return;const ms=matchSquads(m.fi);if(!ms||!ms.sqA||!ms.sqB)return;
+ const sw={in:m.in,out:m.out,inn:m.inn,over:m.over,wkt:!!m.wkt,wk:m.wk==null?null:m.wk},mp={...TOUR.mp[m.fi],['swap'+m.side]:sw,manual:true},res=fixtureRun(mp,ms);TOUR.mp[m.fi]=mp;TOUR.ms[m.fi]=res;saveTour();
+ BUS.emit('hl',{cmd:'matchSet',kind:'sw',fi:m.fi,res,wasMine,sub:m.in,out:m.out})}
+
+// ===== manual IMPACT choice at the innings break (Full match) =====
+function impNeeded(){const hl=hlNow();if(!hl||!TOUR||!TOUR.isRoom||!isHost()||hl.slave||hl.mode!=='full'||hl.replay)return false;const mp=TOUR.mp&&TOUR.mp[hl.mi];return!!(mp&&!mp.manual)}
+function impInfo(fi,side){const mp=TOUR&&TOUR.mp&&TOUR.mp[fi],ms=matchSquads(fi);if(!mp||!ms)return null;const sq=side==='A'?ms.sqA:ms.sqB;if(!sq)return null;
+ const xi=side==='A'?mp.xiA:mp.xiB,inj=(mp.injBefore&&mp.injBefore[side])||[],sbs=side==='A'?mp.subsA:mp.subsB,bench=sq.ids.filter(n=>byN[n]&&!xi.includes(n)&&!inj.includes(n)&&(!(sbs&&sbs.length)||sbs.includes(n)));
+ const m=TOUR.ms[fi],batsFirst=!!(m&&m.A&&m.A.name===sq.name);return{sq,xi,bench,batsFirst}}
+// the automatic swap the engine already made for this side (the default choice)
+function impAuto(fi,side){const info=impInfo(fi,side),m=TOUR.ms[fi];if(!info||!m)return{sub:'',out:''};const x=(m.impact||[]).find(i=>i.team===info.sq.name);return x?{sub:x.sub,out:x.out}:{sub:'',out:''}}
+function impCheck(info,sub,out){if(!sub)return{ok:true,warn:''};if(!info||!info.bench.includes(sub))return{ok:false,err:'Pick a fit bench player.'};if(!info.xi.includes(out))return{ok:false,err:'Pick the XI player who goes out.'};
+ const rest=info.xi.filter(n=>n!==out).map(n=>byN[n]),s=byN[sub],os=rest.filter(p=>p.c!=='IND').length+(s.c!=='IND'?1:0);
+ if(os>4)return{ok:false,err:`Overseas limit: ${os}/4 overseas after the swap.`};
+ const o=byN[out],w=[];if(o.keep&&!s.keep&&!rest.some(p=>p.keep))w.push('No wicketkeeper left: a stand-in keeps wicket.');if(o.fd>=85)w.push(`${o.n} is a top fielder (fielding ${o.fd}).`);if(s.fd<60)w.push(`${s.n} is a weak fielder (fielding ${s.fd}).`);
+ return{ok:true,warn:w.join(' ')}}
+const impTag=p=>`${p.n}${p.c!=='IND'?' (OS)':''}${p.keep?' (WK)':''} - bat ${p.bat}, bowl ${p.bowl}, field ${p.fd}`;
+function impMySide(fi){const ms=matchSquads(fi);if(!ms)return null;return isMyRoomSquad(ms.sqA)?'A':isMyRoomSquad(ms.sqB)?'B':null}
+function impAsk(m){const hl=hlNow();if(!hl||hl.mi!==m.fi||!TOUR.mp||!TOUR.mp[m.fi])return;const side=impMySide(m.fi),d=side?impAuto(m.fi,side):{sub:'',out:''};
+ RM.impView={fi:m.fi,sub:d.sub,out:d.out,sent:false,st:null};BUS.emit('hl',{cmd:'card',kind:'imp'})}
+function impStSend(){const c=RM.imp;if(!c)return;const ms=matchSquads(c.fi);if(!ms)return;rsend({t:'impSt',fi:c.fi,rA:!!c.A,rB:!!c.B,nA:ms.m.A.name,nB:ms.m.B.name,aA:!!(c.A&&c.A.auto),aB:!!(c.B&&c.B.auto)})}
+function onImpSt(m){const v=RM.impView;if(!v||v.fi!==m.fi)return;v.st={A:{name:m.nA,ready:m.rA,auto:m.aA},B:{name:m.nB,ready:m.rB,auto:m.aB}};BUS.emit('hl',{cmd:'card',kind:'imp'})}
+// host: pause playback at the break until both sides chose (or the time ran out / the viewer skipped)
+function impPause(tok){return new Promise(res=>{const fi=hlNow().mi,ms=matchSquads(fi);if(!ms){res();return}
+ RM.imp={fi,A:null,B:null,res,tok};BUS.emit('hl',{cmd:'phase',phase:'impact'});
+ for(const side of['A','B']){const sq=side==='A'?ms.sqA:ms.sqB;if(!(sq&&(isMyRoomSquad(sq)||isSideConnected(sq))))RM.imp[side]={...impAuto(fi,side),auto:true}}
+ rsend({t:'impAsk',fi,deadline:0});
+ impStSend();
+ impDone()})}
+function impDone(){const c=RM.imp;if(!c||!c.A||!c.B)return;RM.imp=null;
+ rsend({t:'impSet',fi:c.fi,impA:c.A.sub,outA:c.A.out,impB:c.B.sub,outB:c.B.out});c.res()}
+function onGuestImp(from,msg){const c=RM.imp;if(!isHost()||!c||msg.fi!==c.fi)return;const ms=matchSquads(c.fi);if(!ms)return;
+ const side=ms.sqA&&seatId(ms.sqA)===from?'A':ms.sqB&&seatId(ms.sqB)===from?'B':null;if(!side||c[side])return;
+ const info=impInfo(c.fi,side);c[side]=impCheck(info,msg.sub,msg.out).ok?{sub:msg.sub||'',out:msg.sub?msg.out:''}:impAuto(c.fi,side);impStSend();impDone()}
+// every client: replay the match with the final choice; innings 1 is unchanged, so playback continues from the break
+function applyImpSet(m){RM.impView=null;if(!TOUR||!TOUR.isRoom||!TOUR.mp||!TOUR.mp[m.fi])return;const ms=matchSquads(m.fi);if(!ms||!ms.sqA||!ms.sqB)return;
+ const mp={...TOUR.mp[m.fi],impA:m.impA,outA:m.outA,impB:m.impB,outB:m.outB,manual:true},res=fixtureRun(mp,ms);TOUR.mp[m.fi]=mp;TOUR.ms[m.fi]=res;saveTour();
+ BUS.emit('hl',{cmd:'matchSet',kind:'imp',fi:m.fi,res})}
+// ===== END manual impact =====
+
+{  // ui.js runs in its own inner block so names added to data.js/engine.js later cannot collide with it
+// CREASE KINGS interface. Shares the data.js + engine.js + room.js block scope.
+// Rules: every name/seed/network text goes through esc() before HTML; the engine RNG (R, rng) is never used here
+// (urand in app/model/store.js is a separate tiny generator for deterministic UI choices); runTournament is called as before.
+const $id=id=>document.getElementById(id);
+const GL=()=>window.CricketGL&&window.CricketGL.supported?window.CricketGL:null;
+// model (src/app/model/*.js) asks the screen to act through BUS
+BUS.on('toast',e=>toast(e.msg,e.bad));BUS.on('changed',()=>refresh());BUS.on('go',e=>go(e.page));
+BUS.on('closeHL',()=>{if(HL)closePlayer(true)});BUS.on('applyReveal',e=>applyReveal(e.upto));
+BUS.on('teamsSaved',()=>{const c=$id('codeOut');if(c)c.value=btoa(unescape(encodeURIComponent(JSON.stringify(teams))))});
+BUS.on('matchApplied',e=>{if(isHost()||RM.follow)openPlayer(e.fi,{gesture:isHost(),slave:!isHost(),mode:e.mode});else{chrome();if(S.page!=='title')refresh()}});
+// room flow (src/app/model/roomflow.js) asks the screen to act through BUS too
+BUS.on('screenSync',e=>{chrome();if(S.page!=='title'&&!(e&&e.noHL&&HL))refresh()});
+BUS.on('roomMsg',e=>onRoomMsg(e.m,e.from));
+BUS.on('hlNow',q=>{q.hl=HL?{mi:HL.mi,mode:HL.mode,slave:HL.slave,replay:HL.replay,phase:HL.phase}:null});
+BUS.on('hl',e=>{if(e.cmd==='card'){if(e.kind==='so')soCard();else if(e.kind==='imp')impCard();else if(e.kind==='sw')swCard()}
+ else if(e.cmd==='phase'){if(HL)HL.phase=e.phase}
+ else if(e.cmd==='matchSet')hlMatchSet(e)});
+// the match was replayed with new picks (Super Over, impact, swap): the open highlight player takes the new result
+function hlMatchSet(e){if(!(HL&&HL.mi===e.fi))return;const res=e.res,was=HL.playing;HL.m=res;HL.high=pickHL(res,urand(TOUR.seed+':hl:'+e.fi));HL.list=HL.mode==='full'?allEv(res):HL.high;
+ if(e.kind==='sw'){hlCard('');hlCtlUI();if(e.wasMine&&was===false&&HL.phase==='play'&&!HL.playing)ACT.hlplay();say('Impact sub set: '+e.sub+' in for '+e.out,'IMPACT PLAYER');return}
+ if(HL.phase===(e.kind==='so'?'superover':'impact'))HL.phase='play';hlCard('')}
+// engine.js also has a hasKeeper (for {p:[...]} teams); the squad model calls its own squadHasKeeper, this block keeps the old name for {ids} teams
+const hasKeeper=t=>squadHasKeeper(t);
+// ---------- icons ----------
+const ICON={home:'<path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z"/>',squad:'<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6"/><circle cx="17.5" cy="9" r="2.5"/><path d="M17 14.2c2.3.2 4 2 4 4.8"/>',market:'<path d="M3 12l9-9h8v8l-9 9z"/><circle cx="15.5" cy="8.5" r="1.4"/>',fixtures:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',table:'<path d="M4 5h16M4 10h16M4 15h16M4 20h10"/>',stats:'<path d="M5 20V10M12 20V4M19 20v-7"/>',centre:'<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M10 9l5 3-5 3zM8 21h8"/>',friends:'<path d="M4 12a8 8 0 0 1 16 0M7.5 12a4.5 4.5 0 0 1 9 0"/><circle cx="12" cy="12" r="1.3"/><path d="M12 14v7"/>',help:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17h.01"/>',cog:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/>',close:'<path d="M5 5l14 14M19 5L5 19"/>'};
+const ic=n=>`<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${ICON[n]||''}</svg>`;
+
+const roleChip=p=>{const r=playerRole(p);return`<span class="role ${r==='keeper-batter'?'wk':r==='all-rounder'?'ar':r==='bowler'?'bwl':'bat'}" title="${r}">${r==='keeper-batter'?'WK':r==='all-rounder'?'AR':r==='bowler'?'BWL':'BAT'}</span>`};
+const uncappedTag=p=>p&&p.uncapped?'<span class="unc-tag">Uncapped</span>':'';
+const pill=v=>`<span class="rp ${v>=85?'g':v>=75?'v':v>=60?'a':'z'}">${v}</span>`;
+const hue=s=>{let h=0;for(const c of String(s))h=(h*37+c.charCodeAt(0))%360;return h};
+const cc=c=>`<span class="cc" style="--h:${hue(c)}">${esc(c)}</span>`;
+function badges(p){return`<span class="bdg style">&#127951; ${esc(LB[p.bs]||'Classical')}</span>${p.bowl>=60?`<span class="bdg bowling">&#127919; ${esc(LB[p.bw]||'Bowler')} &middot; ${p.sp?'spin':'pace'}</span>`:''}${p.st?`<span class="bdg strength">&#128170; ${esc(LS[p.st])}</span>`:''}${p.wk?`<span class="bdg weak">&#9888; ${esc(LW[p.wk])}</span>`:''}${p.fd>=90?'<span class="bdg field">&#129508; gun fielder</span>':''}${p.lh?'<span class="bdg left">&#8598; left-hander</span>':''}`}
+const initials=n=>{const w=String(n).trim().split(/\s+/).filter(Boolean);return(w.length>1?w[0][0]+w[1][0]:String(n).trim().slice(0,2)).toUpperCase()};
+function crest(name,sz){sz=sz||40;const c=tcol(name);return`<svg class="crest" width="${sz}" height="${Math.round(sz*1.1)}" viewBox="0 0 40 44" role="img" aria-label="${esc(name)} crest"><path d="M20 1l17 5v15c0 11-8 19-17 22C11 40 3 32 3 21V6z" fill="${esc(c)}" stroke="#fff" stroke-opacity=".55" stroke-width="1.5"/><path d="M20 1l17 5v15c0 11-8 19-17 22z" fill="#000" opacity=".2"/><text x="20" y="27" text-anchor="middle" font-family="Barlow Condensed,Arial Narrow,sans-serif" font-weight="800" font-size="16" fill="#fff">${esc(initials(name))}</text></svg>`}
+
+// after any change to a team
+function teamsChanged(t){if(t===mySquad){saveMySquad();RM.submitted=null;RM.note=''}else if(t===myTeam){saveMine();RM.submitted=null;RM.note=""}else saveTeams();if(isHost())pushState();chrome()}
+
 const sc2=i=>`${i.runs}/${i.wk}`;
 const soEv=m=>(m&&m.so?m.so:[]).flatMap(r=>[...r.inA.ev,...r.inB.ev]);
 const allEv=m=>[...m.i1.ev,...m.i2.ev,...soEv(m)];
 const innOf=(m,e)=>{if(e.so){const r=m.so&&m.so[e.so.n-1];if(r)return e.so.inn===1?r.inA:r.inB}return e.team===m.i1.team?m.i1:m.i2};
-const parseOv=e=>{const [o,b]=String(e.ov||'0.0').split('.').map(Number);return{o:o||0,b:b||0}};
-const ovTxt=s=>{const [o,b]=String(s||'0.0').split('.').map(Number);return b===6?(o+1)+'.0':(o||0)+'.'+(b||0)};
-const ballsOf=s=>{const [o,b]=String(s||'0.0').split('.').map(Number);return(o||0)*6+(b||0)};
-const eventLabel=e=>e.k==='IN'?'NEW BATTER':e.k==='W'?(e.how==='ro'?'RUN OUT':'WICKET'):({4:'FOUR',6:'SIX',DROP:'DROPPED','50':'FIFTY','100':'HUNDRED'}[e.k]||null);
-function howText(e){const b=e.bowl,f=e.fl;return e.how==='b'?`b ${b}`:e.how==='lbw'?`lbw b ${b}`:e.how==='st'?`st ${f} b ${b}`:e.how==='ro'?`run out (${f})`:`c ${f} b ${b}`}
-// plain-text commentary (callers esc() it). Deterministic: picks are hashed from the ball, not random.
-function comm(e){const pk=a=>a[Math.floor(urand(String(e.ov)+e.bat+e.bowl)()*a.length)];
- if(e.k==='50')return`Fifty for ${e.bat}! Bat raised to the dugout.`;if(e.k==='100')return`HUNDRED! ${e.bat} takes off the helmet. What an innings!`;
- const lead=`${e.bowl}, ${e.dl}. ${e.bat} ${e.shot}`;
- if(e.k==='6')return lead+pk([', and that is gone into the stands!',' - clean strike, six!']);
- if(e.k==='4')return lead+(e.fpos?`. ${e.fpos} fumbles it and it runs away for four!`:'. Finds the gap, four!');
- if(e.k==='B')return lead+(e.r?`. They run ${e.r}.`:'. Dot ball.');
- if(e.k==='DROP')return lead+`. ${e.fl} drops the catch! Batter survives.`;
- const how={b:'Stumps are shattered!',lbw:'Struck on the pad - that is plumb!',st:'The keeper whips the bails off!',ro:'Run out!',c:'Taken in the field!'};return lead+'. '+(how[e.how]||'Wicket!')}
 // highlight playlist, deterministic per (seed, match) so every client in a room sees the same list
 function pickHL(m,rnd){const all=[...m.i1.ev,...m.i2.ev].map((e,i)=>({e,i,k:rnd()})),keep=new Set();
  // Every boundary and every match story beat stays in the reel, in original match order.
@@ -5437,8 +5779,6 @@ function pickHL(m,rnd){const all=[...m.i1.ev,...m.i2.ev].map((e,i)=>({e,i,k:rnd(
  const context=all.filter(x=>x.e.k==='B'&&!keep.has(x.i)&&(x.e.r>=2||/slogs|lofts|scoops|sweeps|pulls|cuts/.test(x.e.shot||''))).sort((a,b)=>b.e.r-a.e.r||a.k-b.k).slice(0,3);
  for(const x of context)keep.add(x.i);
  return[...all.filter(x=>keep.has(x.i)).sort((a,b)=>a.i-b.i).map(x=>x.e),...soEv(m)]}
-const PITCH_TXT={'Flat deck':'Hard and true. The bounce is even and the outfield is quick - expect big totals and plenty of boundaries.','Green seamer':'A green tinge and a hint of moisture. Seam and swing early on, so runs are hard to come by for the openers.','Dry turner':'Dry and starting to crack. Spinners come into the game from the first over and stroke-play gets harder.','Balanced':'An even surface with something for everyone. A fair contest between bat and ball.'};
-
 // ===================== game shell =====================
 const ACT={},IN={},PAGES={},AFTER={};
 let MFN=null;
@@ -5564,7 +5904,6 @@ document.addEventListener('keydown',e=>{
 // ===================== manager screens =====================
 const pnl=(title,body,o)=>{o=o||{};return`<section class="pnl ${o.cls||''}" ${o.style?`style="${o.style}"`:''}><div class="ph"><h2>${title}</h2><span class="sp"></span>${o.head||''}</div><div class="pb ${o.np?'np':''} ${o.pcls||''}" ${o.sk?`data-sk="${o.sk}"`:''}>${body}</div></section>`};
 const emptyBox=(msg,btn)=>`<div class="empty">${esc(msg)}${btn||''}</div>`;
-const fmtNrr=n=>(n>=0?'+':'')+n.toFixed(3);
 const evChip=e=>{const k=e.k==='W'?'W':e.k==='DROP'?'D':e.k==='B'?(e.r?String(e.r):'&bull;'):e.k;return`<span class="ev ${e.k==='4'?'e4':e.k==='6'?'e6':e.k==='W'?'eW':e.k==='DROP'?'eD':e.k==='B'&&!e.r?'e0':''}">${k}</span>`};
 const formChips=a=>`<span class="form">${a.length?a.map(x=>`<i class="${x}">${x}</i>`).join(''):'<span class="mu xs">-</span>'}</span>`;
 const teamCell=n=>`<span class="row gap6">${crest(n,24)}<b>${esc(n)}</b></span>`;
@@ -5589,17 +5928,6 @@ PAGES.home=()=>{const L=inbox();if(!L.find(x=>x.id===S.inbox))S.inbox=L[0].id;co
 ACT.inb=el=>{S.inbox=el.dataset.a;refresh()};
 ACT.openMatch=el=>{S.cm=+el.dataset.a;S.cmTab='summary';go('centre')};
 
-// ---------- Fixtures / tournament setup ----------
-function allEntrants(){
- if(inRoom()){const L=[{name:mySquad.name,n:cnt(mySquad),tot:0,ok:roomSquadReady(mySquad),owner:myOwner(),ownerId:Room.myId}];
-  Object.entries(RM.guestTeams).forEach(([id,g])=>L.push({name:g.name,n:g.ids.length,tot:0,ok:roomSquadReady({ids:g.ids}),owner:g.owner,ownerId:id}));
-  return L}
- return teams.map(t=>({name:t.name,n:cnt(t),tot:total(t),ok:ready(t),owner:''}))}
-function readyList(){const L=[],used=new Set();const add=(name,ids,owner,ownerId)=>{let nm=name,k=2;while(used.has(nm))nm=(name.slice(0,34)+' ('+k++ +')');used.add(nm);const o={name:nm,ids:ids.slice()};if(owner)o.owner=owner;if(ownerId)o.ownerId=ownerId;L.push(o)};
- if(inRoom()){if(roomSquadReady(mySquad))add(mySquad.name,mySquad.ids,myOwner(),Room.myId);
-  Object.entries(RM.guestTeams).forEach(([id,g])=>{if(roomSquadReady({ids:g.ids}))add(g.name,g.ids,g.owner,id)});
-  return L}
- teams.filter(ready).forEach(t=>add(t.name,t.ids));return L}
 function fxSetup(){
  if(isGuest())return`<div class="pg" style="grid-template-columns:1fr"><section class="pnl"><div class="ph"><h2>Waiting for the host</h2></div><div class="pb ctr"><p style="font-size:18px;margin:0">The host starts the tournament once every squad (15-25) is ready.</p><p class="mu" style="margin:0">Your squad: <b>${esc(mySquad.name)}</b> &middot; ${cnt(mySquad)}/25 players &middot; ${roomSquadReady(mySquad)?'ready':'need 15-25'}</p><button class="btn" data-act="nav" data-a="squad">Open my squad</button></div></section></div>`;
  const ent=allEntrants(),rd=ent.filter(x=>x.ok).length;
@@ -5619,92 +5947,8 @@ ACT.startTour=()=>{const list=readyList();if(list.length<2||list.length>16){toas
  const physicsBat=true;
  if(isHost()){if(!Room.send({t:'tour',fmt:2,seed,overs:SET.overs,rounds:SET.rounds,level,physicsBat,teams:list}))applyTour({fmt:2,seed,overs:SET.overs,rounds:SET.rounds,level,physicsBat,teams:list})}
  else applyTour({seed,overs:SET.overs,rounds:SET.rounds,level,physicsBat,teams:list})};
-// ---- home grounds (owner 2026-11-28): every fixture has a ground and a home side (engine plan.fixtures[i].ground / .home)
-const gById=id=>typeof GROUNDS!=='undefined'&&id?GROUNDS.find(q=>q.id===id)||null:null;
-function gInfo(i){if(!TOUR||!TOUR.ms[i])return null;const x=TOUR.ms[i],fx=TOUR.plan&&TOUR.plan.fixtures&&TOUR.plan.fixtures[i];
- let g=gById(x.ground)||(fx&&gById(fx.ground));
- if(!g&&TOUR.plan&&TOUR.plan.teams&&x.A){const t=TOUR.plan.teams.find(q=>q.name===x.A.name);g=t&&gById(t.ground)}
- return g?{id:g.id,n:g.n,city:g.city,usual:g.usual||{band:2,type:'balanced'},par:g.avg}:null}
-function homeOf(i){if(!TOUR||!TOUR.ms[i])return'';const x=TOUR.ms[i],fx=TOUR.plan&&TOUR.plan.fixtures&&TOUR.plan.fixtures[i];
- if(x.home)return x.home;if(fx&&fx.home)return fx.home;return x.A&&x.A.name!=='TBD'&&gInfo(i)&&!/^Final$/.test(x.label||'')?x.A.name:''}
 const gTxt=i=>{const g=gInfo(i);return g?`${g.n}, ${g.city}`:(TOUR&&TOUR.ms[i]&&TOUR.ms[i].label==='Final'?'Neutral ground':'')};
 const gLine=i=>{const t=gTxt(i),h=homeOf(i);return t?`${esc(t)}${h?` &middot; Home: ${esc(h)}`:''}`:''};
-function buildRoomTour(m){
- const level='intl',fmt=m.fmt===1?1:2,plan=planTournament(m.teams,m.seed,m.overs,m.rounds,fmt===1?{physicsBat:m.physicsBat===true,doubleRR:false}:{physicsBat:m.physicsBat===true}); // fmt 1 = saved before home-and-away (single round robin), fmt 2 = home and away
- const ms=plan.fixtures.map(fx=>({label:fx.label,ko:fx.ko,A:{name:fx.teamA||'TBD',p:[]},B:{name:fx.teamB||'TBD',p:[]},i1:null,i2:null,win:null,res:'',toss:'',cond:{pitch:PITCHES[3],form:{}},ground:fx.ground||'',home:fx.home||''}));
- return{isRoom:true,fmt,inj:typeof injuryNew==='function'?injuryNew():null,seed:m.seed,overs:m.overs,rounds:m.rounds,level,plan,squads:m.teams.map(t=>({name:t.name,ids:t.ids.slice(),owner:t.owner||'',ownerId:t.ownerId||''})),teams:m.teams.map(t=>({name:t.name,ids:t.ids.slice()})),ms,st:plan.fixtures.map(()=>'u')}
-}
-// ===== SINGLE PLAYER CAREER (owner 2026-11-28) =====
-// You captain ONE random club in a league. Squads are dealt from POOL by a saved seed (same seed, same clubs).
-// There is no draft. Matches run through the same path as rooms (planTournament + playFixture, see applyMatchPlay).
-// Matches between other clubs are played at once in the background; you pick the XI + impact player for your own matches.
-const SOLO_NAMES=['Harbour Hawks','Steel City Kings','Monsoon Riders','Capital Titans','Coastal Chargers','Highland Lions','River Blasters','Sunrise Falcons','Desert Panthers','Lakeside Wolves'];
-const SOLO_CLUBS=8;
-const shuf=(a,r)=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
-const soloPower=ids=>defaultXI(ids).map(n=>byN[n]).reduce((a,p)=>a+p.bat+p.bowl*.6,0);
-function genSquads(seed){
- const names=shuf(SOLO_NAMES.slice(),urand(seed+':names')).slice(0,SOLO_CLUBS);let best=null;
- for(let k=0;k<60;k++){
-  const r=urand(seed+':sq:'+k),pool=shuf(POOL.slice(),r),used=new Set(),sq=names.map(name=>({name,ids:[]})),size=sq.map(()=>15+Math.floor(r()*3));
-  const grab=(t,i,pred,n)=>{let c=0;for(const p of pool){if(c>=n||t.ids.length>=size[i])break;if(used.has(p.n)||!pred(p))continue;used.add(p.n);t.ids.push(p.n);c++}};
-  [[p=>p.keep,1],[p=>p.bowl>=70&&!p.keep,2],[p=>p.bat>=75&&!p.keep&&p.c==='IND',2],[p=>p.bowl>=60&&!p.keep,2],[p=>p.bat>=70&&!p.keep,2],[p=>p.c==='IND',3],[()=>true,99]].forEach(([pred,n])=>sq.forEach((t,i)=>grab(t,i,pred,n)));
-  const ok=sq.every(t=>{const xi=defaultXI(t.ids).map(n=>byN[n]);return t.ids.length>=15&&xi.length===11&&xi.some(p=>p.keep)&&xi.filter(p=>p.bowl>=60).length>=5&&xi.filter(p=>p.c!=='IND').length<=4&&t.ids.filter(n=>byN[n].c==='IND').length>=8});
-  if(!ok)continue;
-  const pw=sq.map(t=>soloPower(t.ids)),spread=Math.max(...pw)-Math.min(...pw);
-  if(!best||spread<best.spread)best={spread,sq}}
- if(!best)throw new Error('could not deal squads');
- return best.sq.map(t=>({name:t.name,ids:t.ids.slice().sort((a,b)=>(byN[b].bat-byN[b].bowl*.3)-(byN[a].bat-byN[a].bowl*.3))}))}
-function buildSolo(c){
- const t=buildRoomTour({fmt:c.fmt===1?1:2,seed:c.seed,overs:c.overs,rounds:1,level:c.level,physicsBat:c.phys,teams:c.teams.map(x=>({name:x.name,ids:x.ids.slice()}))});
- t.solo=true;t.mine=c.mine;t.intro=!!c.intro;t.physicsBat=true;return t}
-const soloMine=()=>soloOn()?TOUR.squads.find(q=>q.name===TOUR.mine)||null:null;
-// play saved matches again, in order and without highlights (saved careers)
-function replayMatches(mp,st){
- const was=RM.resuming;RM.resuming=true;
- try{const keys=Object.keys(mp||{}).map(Number).filter(i=>Number.isInteger(i)&&i>=0&&i<TOUR.ms.length).sort((a,b)=>a-b);
-  for(const fi of keys){const m=Room.validate({...mp[fi],t:'matchPlay',fi,silent:true},true);if(m)applyMatchPlay(m)}
-  if(Array.isArray(st))for(let i=0;i<TOUR.st.length;i++){if(TOUR.st[i]==='u')continue;TOUR.st[i]=st[i]==='r'?'r':'h'}
-  syncRoomKnockouts()}
- finally{RM.resuming=was}}
-function loadCareer(){
- const s=LSget('cricTour3',null);
- try{
-  if(!s||s.solo!==1||typeof s.seed!=='string'||s.seed.length>40||!Array.isArray(s.teams)||s.teams.length<2||s.teams.length>16||![5,10,20,50].includes(s.overs))return false;
-  const teams=s.teams.filter(t=>t&&typeof t.name==='string'&&t.name.length<=40&&Array.isArray(t.ids)&&t.ids.length>=11&&t.ids.length<=25&&t.ids.every(n=>byN[n]));
-  if(teams.length!==s.teams.length||!teams.some(t=>t.name===s.mine))return false;
-  if(HL)closePlayer(true);
-  TOUR=buildSolo({fmt:s.fmt===2?2:1,seed:s.seed,overs:s.overs,level:s.level==='ipl'?'ipl':'intl',phys:true,teams:teams.map(t=>({name:t.name,ids:t.ids.slice()})),mine:s.mine,intro:s.intro===true});
-  RM.prep=null;RM.xiDraft=null;S.cm=null;
-  replayMatches(s.mp,s.st);if(TOUR.intro)soloAdvance();return true}
- catch(e){console.warn('saved career not restored',e);TOUR=null;return false}}
-function newCareer(){
- const seed=String(Math.floor(Math.random()*1e9)),teams=genSquads(seed),mine=teams[Math.floor(urand(seed+':mine')()*teams.length)].name;
- const ov=[5,10,20,50].includes(SET.overs)?SET.overs:20;
- if(HL)closePlayer(true);
- TOUR=buildSolo({fmt:2,seed,overs:ov,level:SET.level==='ipl'?'ipl':'intl',phys:true,teams,mine,intro:false});
- RM.prep=null;RM.xiDraft=null;S.cm=null;S.seedIn='';S.sqc=0;S.inbox='';saveTour();
- try{localStorage.removeItem('cricSoloXI1')}catch{}}
-const ensureCareer=()=>{if(!TOUR&&!inRoom()&&!loadCareer())newCareer()};
-// a room opens: park the career (it is already saved) so the room has an empty slate
-function parkCareer(){if(TOUR&&TOUR.solo){if(HL)closePlayer(true);saveTour();TOUR=null;RM.prep=null;RM.xiDraft=null;S.cm=null}}
-// after a room closes or the player leaves it: bring the saved career back
-function backToCareer(){if(TOUR&&TOUR.solo)return;TOUR=null;RM.prep=null;RM.xiDraft=null;S.cm=null;if(!loadCareer())newCareer()}
-function soloAutoPlay(i,ms){const w=seededTossWinner(i),bf=w==='A'?'B':'A',xiA=defaultXI(fitIds(ms.sqA)),xiB=defaultXI(fitIds(ms.sqB));
- applyMatchPlay({t:'matchPlay',fi:i,xiA,xiB,impA:defaultImpact(fitIds(ms.sqA),xiA,bf==='A'),impB:defaultImpact(fitIds(ms.sqB),xiB,bf==='B'),pitch:-1,mode:'highlights',tossWinner:w,batFirst:bf,inj:true,silent:true});
- TOUR.st[i]='r';syncRoomKnockouts();saveTour()}
-// matches between other clubs are played in the background (results shown at once); stop at your own match
-let SOLO_BUSY=false;
-function soloAdvance(){if(!soloOn()||SOLO_BUSY)return;SOLO_BUSY=true;
- try{let guard=0;
-  while(guard++<200){const i=nextIdx();if(i<0||!known(i))break;const ms=matchSquads(i);if(!ms||!ms.sqA||!ms.sqB)break;if(isMyRoomSquad(ms.sqA)||isMyRoomSquad(ms.sqB))break;soloAutoPlay(i,ms)}}
- finally{SOLO_BUSY=false}}
-// the owner's XI choice must stay valid: AI sides are ready with their own default XI
-function soloAiReady(fi){const ms=matchSquads(fi);if(!ms||!RM.prep)return;
- for(const s of['A','B']){const sq=s==='A'?ms.sqA:ms.sqB;if(!sq||isMyRoomSquad(sq))continue;const fit=fitIds(sq),xi=defaultXI(fit);RM.prep['xi'+s]=xi;RM.prep['imp'+s]=defaultImpact(fit,xi,RM.prep.batFirst===s);RM.prep['ready'+s]=true}}
-function careerSet(k,v){if(!soloOn()||TOUR.intro)return;
- if(k==='overs'&&[5,10,20,50].includes(v))SET.overs=v;else if(k==='level')SET.level=v==='ipl'?'ipl':'intl';else if(k==='phys')SET.phys=!!v;else return;
- LSset('cricSet3',SET);
- TOUR=buildSolo({fmt:TOUR.fmt,seed:TOUR.seed,overs:SET.overs,level:SET.level==='ipl'?'ipl':'intl',phys:true,teams:TOUR.teams,mine:TOUR.mine,intro:false});saveTour();refresh()}
 IN.cOvers=el=>careerSet('overs',+el.value);
 ACT.startLeague=()=>{if(!soloOn()||TOUR.intro)return;TOUR.intro=true;S.inbox='welcome';soloAdvance();saveTour();toast('The league starts. Good luck, captain!');go('home')};
 ACT.newCareerAsk=()=>confirmBox('New career','Start a new career with a new random club? Your saved career will be deleted.','New career',()=>{newCareer();go('career');toast('New career: you now captain '+TOUR.mine)},true);
@@ -5755,11 +5999,6 @@ function soloXISide(m,phase,mine,pitchLabel,modeLabel){
 const navList=()=>NAV.filter(x=>x[0]!=='market'||inRoom());
 function legacyBanner(){if(inRoom()||!TOUR||TOUR.isRoom||TOUR.solo)return'';
  return`<div class="fxc legacy"><div class="ttl"><small>OLD TOURNAMENT</small><b>This tournament was made before careers.</b><span class="mu">You can finish it here. Single player is now a career: you captain one club and pick your XI before each match. Impact player and injuries are only in career and rooms.</span></div><div class="acts"><button class="btn pri" data-act="newCareerAsk">Start a new career</button></div></div>`}
-function applyTour(m){if(HL)closePlayer(true);try{const roomMode=inRoom()||m.teams.some(t=>t.ids.length>11);TOUR=roomMode?buildRoomTour(m):buildTour(m.seed,m.overs,m.rounds,m.teams.map(t=>({name:t.name,ids:t.ids})))}catch(e){console.error(e);toast('Could not build that tournament',true);return}
- RM.prep=null;RM.xiDraft=null;RM.revUpto=0;saveTour();S.confirmOff=false;S.cm=null;S.seedIn='';toast('Tournament ready: '+TOUR.ms.length+' matches');
- if(TOUR.isRoom){ensurePrep(0);if(isHost())sendPrep();go('xi')}else go('fixtures')}
-function sendReveal(){if(!isHost()||!TOUR)return;let u=0;while(u<TOUR.st.length&&TOUR.st[u]==='r')u++;if(u>(RM.lastUpto||0)||u===TOUR.st.length){RM.lastUpto=u;Room.send({t:'reveal',upto:u})}}
-function revealMatch(i,quiet){if(!TOUR||TOUR.st[i]==='r')return;TOUR.st[i]='r';syncRoomKnockouts();if(soloOn())soloAdvance();saveTour();sendReveal();if(!quiet){chrome();if(S.page!=='title'&&!HL)refresh()}}
 PAGES.fixtures=()=>{if(!TOUR)return fxSetup();const n=nextIdx(),m=n>=0?TOUR.ms[n]:null,slaved=isGuest()&&RM.follow,isRm=!!TOUR.isRoom;let conf='';
  if(m&&!S.confirmOff){const kn=known(n);
   conf=`<div class="fxc">${kn?crest(m.A.name,56)+crest(m.B.name,56):''}<div class="ttl"><small>NEXT &middot; ${esc(m.label.toUpperCase())}</small><b>${kn?`${esc(m.A.name)} v ${esc(m.B.name)}`:'Pairing decided by the table'}</b><span class="mu">${kn&&gLine(n)?gLine(n)+'. ':''}${kn?(isRm?'Pick your playing XI before the match starts.':'Play match? The highlights start straight away and the result stays hidden until you choose to see it.'):'Reveal the pending results to unlock this match.'}</span></div>
@@ -5813,8 +6052,6 @@ PAGES.stats=()=>{if(!TOUR||!revIdx().length)return`<div class="pg" style="grid-t
 ACT.statTab=el=>{S.stat=el.dataset.a;refresh()};
 ACT.pprof=el=>{const p=byN[el.dataset.a];if(p)openModal(p.n,profileCard(p,{plain:1}))};
 
-// ---------- Match Centre ----------
-const playedIdx=()=>TOUR?TOUR.ms.map((m,i)=>i).filter(i=>TOUR.st[i]!=='u'):[];
 function overSeries(inn){const last={};inn.ev.forEach(e=>{if(e.k==='50'||e.k==='100')return;last[parseOv(e).o]=+String(e.sc).split('/')[0]});const mx=Math.max(-1,...Object.keys(last).map(Number)),cum=[0];let c=0;for(let o=0;o<=mx;o++){if(last[o]!=null)c=last[o];cum.push(c)}return cum}
 function wicketsOf(inn){return inn.ev.filter(e=>e.k==='W').map(e=>{const [r,w]=String(e.sc).split('/').map(Number);return{r,w,at:parseOv(e),ov:ovTxt(e.ov),n:e.bat}})}
 function chartAxes(w,h,l,r,t,b,max,overs){let g='';for(let i=0;i<=4;i++){const y=h-b-(h-t-b)*i/4;g+=`<line class="gl" x1="${l}" x2="${w-r}" y1="${y}" y2="${y}"/><text x="${l-5}" y="${y+4}" text-anchor="end">${Math.round(max*i/4)}</text>`}
@@ -6274,33 +6511,10 @@ ACT.react=el=>{const e=el.dataset.a;if(!EMO().includes(e))return;
  if(isHost()){const me=Room.members.find(x=>x.id===Room.myId);Room.send({t:'react',emoji:e,from:me?me.name:'Host'})}
  else{floatReaction(e,'You');if(isGuest())Room.send({t:'react',emoji:e})}};
 
-// ===================== rooms + Pick your XI =====================
-// Host is authoritative. Friends enter 15-25 player squads and submit them. Before each match:
-// host sets pitch + mode -> seeded toss -> toss winner picks bat/bowl -> both owners pick XI + impact -> match.
-const PITCH_NAMES=['Flat deck','Green seamer','Dry turner','Balanced'];
-// Injuries (room only). State lives on TOUR.inj (see src/injury.js). Every client updates it in applyMatchPlay.
-function injOutOf(sq){return sq&&TOUR&&TOUR.inj&&typeof injuredOf==='function'?injuredOf(TOUR.inj,sq.ids):[]}
-function injLeft(n){return TOUR&&TOUR.inj?TOUR.inj.out[n]|0:0}
-function fitIds(sq){if(!sq)return[];const out=injOutOf(sq);if(!out.length)return sq.ids;const f=sq.ids.filter(n=>!out.includes(n));return f.length>=11?f:sq.ids}
-function injNews(i){if(!TOUR||!TOUR.inj)return'';return TOUR.inj.log.filter(e=>e.i===i).map(e=>`<div class="imp-line inj-news">${esc(injuryText(e))} (${esc(e.team)})</div>`).join('')}
-function seatId(sq){if(!sq||!hasRoom())return'';const ms=Room.members;if(sq.ownerId&&(sq.ownerId===Room.myId||ms.some(x=>x.id===sq.ownerId)))return sq.ownerId;
- if(sq.owner&&TOUR&&TOUR.squads){const m=ms.find(x=>x.name===sq.owner&&!TOUR.squads.some(o=>o!==sq&&o.ownerId===x.id));return m?m.id:''}return''}
-function isMyRoomSquad(sq){if(!sq)return false;if(soloOn())return sq.name===TOUR.mine;if(sq.ownerId||sq.owner){const id=seatId(sq);return!!id&&id===Room.myId}return isHost()&&sq.name===mySquad.name}
-function isSideConnected(sq){return soloOn()?isMyRoomSquad(sq):!!seatId(sq)}
-function matchSquads(fi){if(!TOUR||!TOUR.isRoom)return null;const m=TOUR.ms[fi];if(!m)return null;const mp=TOUR.mp&&TOUR.mp[fi],an=mp&&mp.nA||m.A.name,bn=mp&&mp.nB||m.B.name; // after the match m.A is the side that batted first; the squads A/B stay as they were when the match started
- return{m,sqA:TOUR.squads.find(t=>t.name===an),sqB:TOUR.squads.find(t=>t.name===bn)}}
-function seededTossWinner(fi){const seed=TOUR&&TOUR.plan?TOUR.plan.seed:(TOUR?TOUR.seed:'');return rng(seed+'|toss|'+fi)()<.5?'A':'B'}
-function clearTossTimers(){if(RM._tossTimer){clearTimeout(RM._tossTimer);RM._tossTimer=null}if(RM._tossTick){clearInterval(RM._tossTick);RM._tossTick=null}}
 function syncTossTick(){if(RM._tossTick){clearInterval(RM._tossTick);RM._tossTick=null}
  if(!RM.prep||RM.prep.phase!=='toss'||!RM.prep.tossDeadline)return;
  RM._tossTick=setInterval(()=>{const el=$id('tossSecs');if(!el||!RM.prep||RM.prep.phase!=='toss'){clearInterval(RM._tossTick);RM._tossTick=null;return}
   const s=clamp(Math.ceil((RM.prep.tossDeadline-Date.now())/1000),0,30);el.textContent=String(s)},250)}
-// ---- PITCH (owner 2026-11-28): the HOME captain picks a score band + a type; the ground's usual pitch is selected first; a computer home side lets the engine pick.
-const PITCH_TYPE_TXT={flat:'Flat: true bounce, little help for bowlers.',seam:'Seamer: the new ball moves, pace bowlers get help.',spin:'Turner: grips and turns, spinners get help.',balanced:'Balanced: something for batters and bowlers.'};
-function homeInfo(fi){const h=homeOf(fi),ms=matchSquads(fi);if(!ms)return{name:h,human:false,mine:false,side:'',sq:null};
- const sq=ms.sqA&&ms.sqA.name===h?ms.sqA:ms.sqB&&ms.sqB.name===h?ms.sqB:null,side=sq?(sq===ms.sqA?'A':'B'):'',mine=!!sq&&isMyRoomSquad(sq);
- return{name:h,sq,side,mine,human:!!sq&&(mine||isSideConnected(sq))}}
-function pitchTxt(P){P=P||RM.prep;if(!P||P.pband<0||!PITCH_BANDS[P.pband]||!PITCH_TYPES[P.ptype])return'Home side picks';return PITCH_BANDS[P.pband].n+' '+PITCH_TYPES[P.ptype].n+' (par about '+PITCH_BANDS[P.pband].par+')'}
 function pitchBox(phase){const P=RM.prep,fi=P.fi,hi=homeInfo(fi),g=gInfo(fi);
  const gl=g?`<div class="mu sm" id="pbGround">${esc(g.n)}, ${esc(g.city)}. Usual pitch here: ${esc(PITCH_BANDS[g.usual.band].n)}, ${esc(PITCH_TYPES[g.usual.type].n)}.</div>`:'';
  const head=`<div class="h3" style="margin-top:2px">Pitch &middot; ${hi.name?esc(hi.name)+' (home) pick':'home side picks'}</div>`;
@@ -6321,31 +6535,6 @@ ACT.pBand=el=>pitchEdit({pband:+el.dataset.a});
 ACT.pType=el=>pitchEdit({ptype:el.dataset.a});
 ACT.pReady=()=>{const fi=nextIdx();if(fi<0)return;ensurePrep(fi);const P=RM.prep,hi=homeInfo(fi);if(!hi.mine||P.phase!=='setup'||P.pready)return;P.pready=true;
  if(isHost())sendPrep();else Room.send({t:'pitch',fi,band:P.pband,type:P.ptype,ready:true});toast('Pitch ready');refresh()};
-function onGuestPitch(from,msg){if(!isHost()||!TOUR||!TOUR.isRoom||!RM.prep||msg.fi!==RM.prep.fi||RM.prep.phase!=='setup')return;const hi=homeInfo(msg.fi);if(!hi.human||hi.mine||!hi.sq||seatId(hi.sq)!==from||RM.prep.pready)return;
- if(PITCH_BANDS[msg.band])RM.prep.pband=msg.band;if(PITCH_TYPES[msg.type])RM.prep.ptype=msg.type;if(msg.ready===true)RM.prep.pready=true;sendPrep();if(S.page==='xi')refresh()}
-function ensurePrep(fi){if(!RM.prep||RM.prep.fi!==fi){clearTossTimers();RM.prep={fi,pitch:-1,pband:-1,ptype:'',pready:false,mode:'highlights',phase:'setup',tossWinner:'',tossChoice:'',batFirst:'',tossDeadline:0,readyA:false,readyB:false,xiA:null,xiB:null,impA:'',impB:'',inj:true};
-  const hi=homeInfo(fi),g=gInfo(fi);if(hi.human&&g){RM.prep.pband=g.usual.band;RM.prep.ptype=g.usual.type}}}
-function sendPrep(){if(!isHost()||!RM.prep)return;Room.send({t:'matchPrep',fi:RM.prep.fi,pitch:RM.prep.pitch,pband:RM.prep.pband,ptype:RM.prep.ptype||'',pready:!!RM.prep.pready,mode:RM.prep.mode,phase:RM.prep.phase||'setup',tossWinner:RM.prep.tossWinner||'',tossChoice:RM.prep.tossChoice||'',batFirst:RM.prep.batFirst||'',tossDeadline:RM.prep.tossDeadline||0,readyA:!!RM.prep.readyA,readyB:!!RM.prep.readyB,inj:RM.prep.inj!==false})}
-const XIKEY=()=>soloOn()?'cricSoloXI1':'cricRoomXI1';
-function ensureXIDraft(fi,sq,batsFirst){
- if(!sq)return null;
- if(!RM.xiDraft||RM.xiDraft.fi!==fi||RM.xiDraft.teamName!==sq.name){
-  const fit=fitIds(sq);let xi=defaultXI(fit),impact=defaultImpact(fit,xi,batsFirst);
-  const sv=LSget(XIKEY(),null);if(sv&&sv.seed===TOUR.seed&&sv.fi===fi&&sv.teamName===sq.name&&Array.isArray(sv.xi)&&sv.xi.length<=11&&sv.xi.every(n=>sq.ids.includes(n)&&!injLeft(n))&&(!sv.impact||sq.ids.includes(sv.impact))){xi=sv.xi.slice();impact=sv.impact||''}
-  let subs=autoSubs(fit,xi,batsFirst);if(sv&&sv.seed===TOUR.seed&&sv.fi===fi&&sv.teamName===sq.name&&Array.isArray(sv.subs)){const ok=sv.subs.filter(x=>byN[x]&&sq.ids.includes(x)&&!xi.includes(x)&&!injLeft(x)).slice(0,5);if(ok.length)subs=ok}
-  if(impact&&!subs.includes(impact)){if(subs.length>=5)subs.pop();subs.unshift(impact)}
-  RM.xiDraft={fi,teamName:sq.name,xi,impact,subs,ready:false};
- }
- return RM.xiDraft;
-}
-function resolveToss(fi,choice){
- if(!isHost()||!RM.prep||RM.prep.fi!==fi)return;
- clearTossTimers();
- const c=choice==='bat'?'bat':'bowl',w=RM.prep.tossWinner||'A';
- RM.prep.tossChoice=c;RM.prep.batFirst=c==='bat'?w:(w==='A'?'B':'A');RM.prep.phase='xi';RM.prep.tossDeadline=0;
- if(soloOn())soloAiReady(fi);
- sendPrep();if(S.page==='xi')refresh();
-}
 ACT.tossForce=()=>{if(!isHost()||!RM.prep||RM.prep.phase!=='toss'||RM.prep.tossChoice)return;resolveToss(RM.prep.fi,'bowl')};
 ACT.rmStartToss=()=>{
  if(!isHost()||!TOUR||!TOUR.isRoom)return;
@@ -6366,12 +6555,6 @@ ACT.rmTossPick=el=>{
  if(isHost())resolveToss(fi,choice);
  else if(!Room.send({t:'toss',fi,choice}))toast('Could not reach host',true);
 };
-function onGuestToss(from,msg){
- if(!isHost()||!TOUR||!TOUR.isRoom)return;const fi=nextIdx();if(msg.fi!==fi)return;
- ensurePrep(fi);if(RM.prep.phase!=='toss')return;const ms=matchSquads(fi);if(!ms)return;
- const winSq=RM.prep.tossWinner==='A'?ms.sqA:ms.sqB;if(!winSq||seatId(winSq)!==from)return;
- resolveToss(fi,msg.choice);
-}
 PAGES.xi=()=>{
  if(!TOUR||!TOUR.isRoom)return`<div class="pg" style="grid-template-columns:1fr">${pnl('Pick your XI',emptyBox('Start a room tournament to pick match XIs.',`<br><br><button class="btn pri" data-act="nav" data-a="fixtures">Go to fixtures</button>`))}</div>`;
  const fi=nextIdx();if(fi<0||!known(fi))return`<div class="pg" style="grid-template-columns:1fr">${pnl('Pick your XI',emptyBox(fi<0?'All matches are finished.':'Reveal pending results to unlock the next knockout match.',`<br><br><button class="btn pri" data-act="nav" data-a="fixtures">Open fixtures</button>`))}</div>`;
@@ -6453,67 +6636,8 @@ ACT.xiSubmit=()=>{const fi=nextIdx(),ms=matchSquads(fi);if(!ms||!RM.prep||RM.pre
  else{if(!Room.send({t:'xi',fi,ids:dr.xi.slice(),impact:dr.impact||'',subs:(dr.subs||[]).slice()})){toast('Could not reach host',true);return}toast('XI submitted to host');refresh()}};
 IN.rmInj=el=>{if(!isHost()||!RM.prep)return;RM.prep.inj=!!el.checked;sendPrep();refresh()};
 IN.rmMode=el=>{if(!isHost()||!RM.prep)return;RM.prep.mode=el.value==='full'?'full':'highlights';sendPrep();refresh()};
-function launchRoomMatch(useDefaults){
- if(!isHost()||!TOUR||!TOUR.isRoom)return;const fi=nextIdx();if(fi<0||!known(fi))return;ensurePrep(fi);
- if(RM.prep.phase!=='xi'||!RM.prep.batFirst){toast('Complete the toss first',true);return}
- const ms=matchSquads(fi);if(!ms||!ms.sqA||!ms.sqB)return;
- const xiA=RM.prep.readyA&&RM.prep.xiA?RM.prep.xiA.slice():defaultXI(fitIds(ms.sqA));
- const impA=RM.prep.readyA?RM.prep.impA||'':defaultImpact(fitIds(ms.sqA),xiA,RM.prep.batFirst==='A');
- const xiB=RM.prep.readyB&&RM.prep.xiB?RM.prep.xiB.slice():defaultXI(fitIds(ms.sqB));
- const impB=RM.prep.readyB?RM.prep.impB||'':defaultImpact(fitIds(ms.sqB),xiB,RM.prep.batFirst==='B');
- if(!useDefaults&&(!RM.prep.readyA||!RM.prep.readyB)){toast('Waiting for both owners to be ready',true);return}
- const subsA=RM.prep.readyA&&RM.prep.subsA?RM.prep.subsA.slice():autoSubs(fitIds(ms.sqA),xiA,RM.prep.batFirst==='A'),subsB=RM.prep.readyB&&RM.prep.subsB?RM.prep.subsB.slice():autoSubs(fitIds(ms.sqB),xiB,RM.prep.batFirst==='B');
- const hi=homeInfo(fi),msg={t:'matchPlay',fi,xiA,xiB,impA,impB,subsA,subsB,pitch:-1,pband:hi.human?RM.prep.pband:-1,ptype:hi.human?RM.prep.ptype:'',mode:RM.prep.mode,tossWinner:RM.prep.tossWinner||'',batFirst:RM.prep.batFirst||'',inj:RM.prep.inj!==false};
- if(!Room.send(msg))applyMatchPlay(msg);
-}
 ACT.startRoomMatch=()=>launchRoomMatch(false);
 ACT.startRoomDefaults=()=>launchRoomMatch(true);
-function onGuestXI(from,msg){
- if(!isHost()||!TOUR||!TOUR.isRoom)return;const fi=nextIdx();if(msg.fi!==fi||!RM.prep||RM.prep.phase!=='xi')return;const ms=matchSquads(fi);if(!ms)return;
- const side=ms.sqA&&seatId(ms.sqA)===from?'A':ms.sqB&&seatId(ms.sqB)===from?'B':null;if(!side)return;
- const sq=side==='A'?ms.sqA:ms.sqB,sqSet=new Set(sq.ids);
- if(!Array.isArray(msg.ids)||msg.ids.length!==11||new Set(msg.ids).size!==11||msg.ids.some(n=>!sqSet.has(n)))return;
- const imp=msg.impact||'',batsFirst=side===RM.prep.batFirst;
- if(!impactCheck(sq.ids,msg.ids,imp,batsFirst).ok)return;
- if(msg.ids.some(n=>injLeft(n))||injLeft(imp))return;
- ensurePrep(fi);RM.prep['xi'+side]=msg.ids.slice();RM.prep['imp'+side]=imp;RM.prep['subs'+side]=(Array.isArray(msg.subs)?msg.subs:[]).filter(x=>sqSet.has(x)&&!msg.ids.includes(x)&&!injLeft(x)).slice(0,5);RM.prep['ready'+side]=true;sendPrep();if(S.page==='xi')refresh();
-}
-function applyMatchPlay(m){
- if(!TOUR||!TOUR.isRoom||!TOUR.plan)return;let ms=matchSquads(m.fi);
- if(ms&&(!ms.sqA||!ms.sqB)&&TOUR.plan.fixtures[m.fi]&&TOUR.plan.fixtures[m.fi].ko){for(let j=0;j<m.fi;j++)if(TOUR.st[j]!=='u')TOUR.st[j]='r';syncRoomKnockouts();ms=matchSquads(m.fi)}
- if(!ms||!ms.sqA||!ms.sqB)return;
- const res=fixtureRun(m,ms);(TOUR.mp=TOUR.mp||{})[m.fi]={...m,injBefore:{A:injOutOf(ms.sqA),B:injOutOf(ms.sqB)},nA:ms.sqA.name,nB:ms.sqB.name};
- TOUR.ms[m.fi]=res;if(TOUR.st[m.fi]==='u')TOUR.st[m.fi]='h';
- if(TOUR.inj&&typeof injuryAfterMatch==='function'&&!(TOUR.inj.done=TOUR.inj.done||{})[m.fi]&&(TOUR.inj.done[m.fi]=1))injuryAfterMatch(TOUR.inj,TOUR.plan.seed,m.fi,[{name:ms.sqA.name,squad:ms.sqA.ids,xi:m.xiA},{name:ms.sqB.name,squad:ms.sqB.ids,xi:m.xiB}],m.inj!==false);
- if(m.silent){saveTour();if(RM.revUpto)applyReveal(RM.revUpto);return}
- clearTossTimers();RM.prep=null;RM.xiDraft=null;saveTour();if(RM.revUpto)applyReveal(RM.revUpto);
- if(soloOn())soloAdvance();
- if(isHost()||RM.follow)openPlayer(m.fi,{gesture:isHost(),slave:!isHost(),mode:m.mode});else{chrome();if(S.page!=='title')refresh()}
-}
-
-// ===== Manual impact player (room Full match; owner 2026-11-27) =====
-// At the innings break of a room Full match, the two playing owners choose the impact swap (45 s, then the auto rule).
-// Innings 1 never depends on the impact choice, so every client replays playFixture with the host's final choice
-// (impSet) and gets the same second innings. Fielding counts: the sub fields, the player taken out does not.
-// impact swap (engine B): old form {sub,out} = swap at the innings break; new form {subs,in,out,at} = swap in the match (Impact button)
-function impOpt(m,side){const sw=side==='A'?m.swapA:m.swapB,subs=side==='A'?m.subsA:m.subsB;
- if(sw&&sw.in&&sw.out){const o={in:sw.in,out:sw.out,at:{inn:sw.inn===1?1:2,over:sw.over|0,wkt:!!sw.wkt}};if(sw.wk!=null)o.at.wk=sw.wk;if(Array.isArray(subs)&&subs.length)o.subs=subs.slice(0,5);return o}
- return{sub:(side==='A'?m.impA:m.impB)||'',out:(side==='A'?m.outA:m.outB)||''}}
-// the engine puts k:'IMP' events into the ball lists; the UI keeps them out of the ball lists (inn.impEv) and attaches them to the next ball (e._imp) so every ball consumer stays simple
-function normImp(res){const inns=[res.i1,res.i2,...(res.so||[]).flatMap(r=>[r.inA,r.inB])];
- for(const inn of inns){if(!inn||!Array.isArray(inn.ev)||!inn.ev.some(e=>e.k==='IMP'))continue;const out=[];let pend=[];inn.impEv=[];
-  for(const e of inn.ev){if(e.k==='IMP'){pend.push(e);inn.impEv.push(e);continue}if(pend.length){e._imp=pend;pend=[]}out.push(e)}
-  if(pend.length&&out.length)out[out.length-1]._impAfter=pend;inn.ev=out}
- return res}
-function fixtureRun(m,ms){const opts={...(m.so&&m.so.A&&m.so.B?{so:{A:{bat:m.so.A.bat.slice(),bowl:m.so.A.bowl},B:{bat:m.so.B.bat.slice(),bowl:m.so.B.bowl}}}:{}),impact:{A:impOpt(m,'A'),B:impOpt(m,'B')}};
- if(Number.isInteger(m.pband)&&m.pband>=0&&PITCH_BANDS[m.pband]&&PITCH_TYPES[m.ptype])opts.pitch={band:m.pband,type:m.ptype};else if(Number.isInteger(m.pitch)&&m.pitch>=0&&m.pitch<=3)opts.pitch=m.pitch;
- if(m.batFirst==='A'||m.batFirst==='B'){opts.toss={batFirst:m.batFirst};if(m.tossWinner==='A'||m.tossWinner==='B')opts.toss.winner=m.tossWinner}
- return normImp(playFixture(TOUR.plan,m.fi,{name:ms.sqA.name,p:m.xiA.map(n=>byN[n]).filter(Boolean)},{name:ms.sqB.name,p:m.xiB.map(n=>byN[n]).filter(Boolean)},opts))}
-// ===== SUPER OVER picks (owner 2026-11-28): on a tie each human captain picks 3 batters + 1 bowler and presses READY; the host can FORCE START; computer sides pick at once. No timers.
-function soNeeded(){if(!HL||!TOUR||!TOUR.isRoom||!isHost()||HL.slave||HL.replay)return false;const mp=TOUR.mp&&TOUR.mp[HL.mi];if(!mp||mp.soSet)return false;const ms=matchSquads(HL.mi);return!!(ms&&((ms.sqA&&isSideConnected(ms.sqA))||(ms.sqB&&isSideConnected(ms.sqB))))}
-const soAutoPick=(fi,side)=>{const r=TOUR.ms[fi]&&TOUR.ms[fi].so&&TOUR.ms[fi].so[0],p=r&&r.picks&&r.picks[side];return p?{bat:p.bat.slice(),bowl:p.bowl}:{bat:[],bowl:''}};
-function soCheck(info,pk){if(!pk||!Array.isArray(pk.bat)||pk.bat.length!==3||new Set(pk.bat).size!==3)return{ok:false,err:'Pick 3 different batters.'};
- if(!pk.bat.every(n=>info.xi.includes(n)))return{ok:false,err:'Batters must be in your XI.'};if(!pk.bowl||!info.xi.includes(pk.bowl))return{ok:false,err:'Pick a bowler from your XI.'};return{ok:true}}
 function soCard(){const v=RM.soView;if(!v||!HL||HL.mi!==v.fi)return;const m=HL.m,side=impMySide(v.fi);let body='',ok='';
  if(side&&!v.sent){const info=impInfo(v.fi,side),opt=(cur)=>info.xi.map(n=>byN[n]).filter(Boolean).map(p=>`<option value="${esc(p.n)}" ${cur===p.n?'selected':''}>${esc(p.n)} - bat ${p.bat}, bowl ${p.bowl}</option>`).join(''),chk=soCheck(info,v.pick);
   body=`<p>Tied! Pick your Super Over side.</p>${[0,1,2].map(i=>`<label class="fl">Batter ${i+1}<select class="dd" data-in="soBat" data-k="${i}">${opt(v.pick.bat[i])}</select></label>`).join('')}<label class="fl">Bowler<select class="dd" data-in="soBowl">${opt(v.pick.bowl)}</select></label>${chk.ok?'':`<p class="imp-err">${esc(chk.err)}</p>`}`;
@@ -6526,29 +6650,8 @@ IN.soBat=el=>{const v=RM.soView;if(!v)return;v.pick.bat[+el.dataset.k]=el.value;
 IN.soBowl=el=>{const v=RM.soView;if(!v)return;v.pick.bowl=el.value;soCard()};
 ACT.soOk=()=>{const v=RM.soView;if(!v||v.sent)return;const side=impMySide(v.fi),info=impInfo(v.fi,side);if(!side||!soCheck(info,v.pick).ok)return;v.sent=true;
  if(isHost()){if(RM.so&&RM.so.fi===v.fi&&!RM.so[side]){RM.so[side]={bat:v.pick.bat.slice(),bowl:v.pick.bowl};soStSend();soDone()}}else Room.send({t:'so',fi:v.fi,bat:v.pick.bat.slice(),bowl:v.pick.bowl});soCard()};
-function soAsk(m){if(!HL||HL.mi!==m.fi||!TOUR.mp||!TOUR.mp[m.fi])return;const side=impMySide(m.fi),d=side?soAutoPick(m.fi,side):{bat:[],bowl:''};RM.soView={fi:m.fi,pick:{bat:d.bat.slice(),bowl:d.bowl},sent:false,st:null};soCard()}
-function soStSend(){const c=RM.so;if(!c)return;const ms=matchSquads(c.fi);if(!ms)return;rsend({t:'soSt',fi:c.fi,rA:!!c.A,rB:!!c.B,nA:ms.sqA.name,nB:ms.sqB.name,aA:!!(c.A&&c.A.auto),aB:!!(c.B&&c.B.auto)})}
-function onSoSt(m){const v=RM.soView;if(!v||v.fi!==m.fi)return;v.st={A:{name:m.nA,ready:m.rA,auto:m.aA},B:{name:m.nB,ready:m.rB,auto:m.aB}};soCard()}
 ACT.soForce=()=>{const c=RM.so;if(!isHost()||!c)return;['A','B'].forEach(k=>{if(!c[k])c[k]={...soAutoPick(c.fi,k),auto:true}});soStSend();soDone()};
-function soPause(tok){return new Promise(res=>{const fi=HL.mi,ms=matchSquads(fi);if(!ms){res();return}
- RM.so={fi,A:null,B:null,res,tok};HL.phase='superover';
- for(const side of['A','B']){const sq=side==='A'?ms.sqA:ms.sqB;if(!(sq&&isSideConnected(sq)))RM.so[side]={...soAutoPick(fi,side),auto:true}}
- rsend({t:'soAsk',fi});soStSend();soDone()})}
-function soDone(){const c=RM.so;if(!c||!c.A||!c.B)return;RM.so=null;
- const cl=p=>({bat:p.bat.slice(),bowl:p.bowl});rsend({t:'soSet',fi:c.fi,A:cl(c.A),B:cl(c.B)});c.res()}
-function onGuestSo(from,msg){const c=RM.so;if(!isHost()||!c||msg.fi!==c.fi)return;const ms=matchSquads(c.fi);if(!ms)return;
- const side=ms.sqA&&seatId(ms.sqA)===from?'A':ms.sqB&&seatId(ms.sqB)===from?'B':null;if(!side||c[side])return;
- const info=impInfo(c.fi,side),pk={bat:msg.bat,bowl:msg.bowl};c[side]=soCheck(info,pk).ok?{bat:msg.bat.slice(),bowl:msg.bowl}:{...soAutoPick(c.fi,side),auto:true};soStSend();soDone()}
-// every client: replay with the final picks; the normal innings are unchanged, so playback continues from the tie
-function applySoSet(m){RM.soView=null;if(!TOUR||!TOUR.isRoom||!TOUR.mp||!TOUR.mp[m.fi])return;const ms=matchSquads(m.fi);if(!ms||!ms.sqA||!ms.sqB)return;
- const mp={...TOUR.mp[m.fi],so:{A:m.A,B:m.B},soSet:true},res=fixtureRun(mp,ms);TOUR.mp[m.fi]=mp;TOUR.ms[m.fi]=res;saveTour();
- if(HL&&HL.mi===m.fi){HL.m=res;HL.high=pickHL(res,urand(TOUR.seed+':hl:'+m.fi));HL.list=HL.mode==='full'?allEv(res):HL.high;if(HL.phase==='superover')HL.phase='play';hlCard('')}}
-// ===== IMPACT button (Full match, engine B): swap one of your 5 subs in at the next over end / next wicket / innings break =====
-function swapSide(){if(!HL||HL.mode!=='full'||HL.replay||!TOUR||!TOUR.isRoom)return null;const side=impMySide(HL.mi),mp=TOUR.mp&&TOUR.mp[HL.mi];if(!side||!mp)return null;
- if(side==='A'?mp.swapA:mp.swapB)return null;const subs=side==='A'?mp.subsA:mp.subsB;return subs&&subs.length?side:null}
 function swapNow(){const e0=HL&&(HL.cur||HL.list[HL.i]);if(!e0||e0.so)return null;return{inn:innOf(HL.m,e0)===HL.m.i1?1:2,o:parseOv(e0).o,wk:+String(e0.sc||'0/0').split('/')[1]||0}}
-function swapCheck(info,inn,out){if(!inn||!info||!info.bench.includes(inn))return{ok:false,err:'Pick one of your impact subs.'};if(!info.xi.includes(out))return{ok:false,err:'Pick the XI player who goes out.'};
- const os=info.xi.filter(n=>n!==out).map(x=>byN[x]).filter(p=>p.c!=='IND').length+(byN[inn].c!=='IND'?1:0);if(os>4)return{ok:false,err:`Overseas limit: ${os}/4 overseas after the swap.`};return{ok:true}}
 function swCard(){const v=RM.swView;if(!v||!HL||HL.mi!==v.fi)return;const info=impInfo(v.fi,v.side),nw=swapNow(),chk=swapCheck(info,v.inn,v.out);
  const subOpts=info.bench.map(x=>`<option value="${esc(x)}" ${v.inn===x?'selected':''}>${esc(impTag(byN[x]))}</option>`).join(''),outOpts=info.xi.map(x=>`<option value="${esc(x)}" ${v.out===x?'selected':''}>${esc(impTag(byN[x]))}</option>`).join('');
  const whens=[['over','At the next over end'],['wkt','At the next wicket']].concat(nw&&nw.inn===1?[['break','At the innings break']]:[]);
@@ -6566,26 +6669,6 @@ ACT.swapOk=()=>{const v=RM.swView;if(!v||!HL)return;const info=impInfo(v.fi,v.si
  const at=v.when==='break'&&nw.inn===1?{inn:2,over:0}:v.when==='wkt'?{inn:nw.inn,over:nw.o,wkt:true,wk:nw.wk+1}:{inn:nw.inn,over:nw.o+1};
  const msg={fi:v.fi,in:v.inn,out:v.out,inn:at.inn,over:at.over,wkt:!!at.wkt};if(at.wk!=null)msg.wk=at.wk;
  if(isHost())hostSwap(v.side,msg);else{if(!Room.send({t:'swap',...msg})){toast('Could not reach host',true);return}toast('Impact sub sent to the host');swapClose()}};
-function hostSwap(side,m){const info=impInfo(m.fi,side),mp=TOUR.mp&&TOUR.mp[m.fi];if(!info||!mp||(side==='A'?mp.swapA:mp.swapB)||!swapCheck(info,m.in,m.out).ok)return;
- rsend({t:'swapSet',fi:m.fi,side,in:m.in,out:m.out,inn:m.inn,over:m.over,wkt:!!m.wkt,...(m.wk!=null?{wk:m.wk}:{})})}
-function onGuestSwap(from,msg){if(!isHost()||!TOUR||!TOUR.isRoom)return;const ms=matchSquads(msg.fi);if(!ms)return;const side=ms.sqA&&seatId(ms.sqA)===from?'A':ms.sqB&&seatId(ms.sqB)===from?'B':null;if(!side)return;hostSwap(side,msg)}
-// every client: replay the match with the swap; the balls before the swap are identical, so playback goes on from where it is
-function applySwapSet(m){const wasMine=RM.swView&&RM.swView.fi===m.fi;RM.swView=null;if(!TOUR||!TOUR.isRoom||!TOUR.mp||!TOUR.mp[m.fi])return;const ms=matchSquads(m.fi);if(!ms||!ms.sqA||!ms.sqB)return;
- const sw={in:m.in,out:m.out,inn:m.inn,over:m.over,wkt:!!m.wkt,wk:m.wk==null?null:m.wk},mp={...TOUR.mp[m.fi],['swap'+m.side]:sw,manual:true},res=fixtureRun(mp,ms);TOUR.mp[m.fi]=mp;TOUR.ms[m.fi]=res;saveTour();
- if(HL&&HL.mi===m.fi){const was=HL.playing;HL.m=res;HL.high=pickHL(res,urand(TOUR.seed+':hl:'+m.fi));HL.list=HL.mode==='full'?allEv(res):HL.high;hlCard('');hlCtlUI();if(wasMine&&was===false&&HL.phase==='play'&&!HL.playing)ACT.hlplay();say('Impact sub set: '+m.in+' in for '+m.out,'IMPACT PLAYER')}}
-function impNeeded(){if(!HL||!TOUR||!TOUR.isRoom||!isHost()||HL.slave||HL.mode!=='full'||HL.replay)return false;const mp=TOUR.mp&&TOUR.mp[HL.mi];return!!(mp&&!mp.manual)}
-function impInfo(fi,side){const mp=TOUR&&TOUR.mp&&TOUR.mp[fi],ms=matchSquads(fi);if(!mp||!ms)return null;const sq=side==='A'?ms.sqA:ms.sqB;if(!sq)return null;
- const xi=side==='A'?mp.xiA:mp.xiB,inj=(mp.injBefore&&mp.injBefore[side])||[],sbs=side==='A'?mp.subsA:mp.subsB,bench=sq.ids.filter(n=>byN[n]&&!xi.includes(n)&&!inj.includes(n)&&(!(sbs&&sbs.length)||sbs.includes(n)));
- const m=TOUR.ms[fi],batsFirst=!!(m&&m.A&&m.A.name===sq.name);return{sq,xi,bench,batsFirst}}
-// the automatic swap the engine already made for this side (the default choice)
-function impAuto(fi,side){const info=impInfo(fi,side),m=TOUR.ms[fi];if(!info||!m)return{sub:'',out:''};const x=(m.impact||[]).find(i=>i.team===info.sq.name);return x?{sub:x.sub,out:x.out}:{sub:'',out:''}}
-function impCheck(info,sub,out){if(!sub)return{ok:true,warn:''};if(!info||!info.bench.includes(sub))return{ok:false,err:'Pick a fit bench player.'};if(!info.xi.includes(out))return{ok:false,err:'Pick the XI player who goes out.'};
- const rest=info.xi.filter(n=>n!==out).map(n=>byN[n]),s=byN[sub],os=rest.filter(p=>p.c!=='IND').length+(s.c!=='IND'?1:0);
- if(os>4)return{ok:false,err:`Overseas limit: ${os}/4 overseas after the swap.`};
- const o=byN[out],w=[];if(o.keep&&!s.keep&&!rest.some(p=>p.keep))w.push('No wicketkeeper left: a stand-in keeps wicket.');if(o.fd>=85)w.push(`${o.n} is a top fielder (fielding ${o.fd}).`);if(s.fd<60)w.push(`${s.n} is a weak fielder (fielding ${s.fd}).`);
- return{ok:true,warn:w.join(' ')}}
-const impTag=p=>`${p.n}${p.c!=='IND'?' (OS)':''}${p.keep?' (WK)':''} - bat ${p.bat}, bowl ${p.bowl}, field ${p.fd}`;
-function impMySide(fi){const ms=matchSquads(fi);if(!ms)return null;return isMyRoomSquad(ms.sqA)?'A':isMyRoomSquad(ms.sqB)?'B':null}
 function impCard(){const v=RM.impView;if(!v||!HL||HL.mi!==v.fi)return;const m=HL.m,side=impMySide(v.fi);
  let body='',ok='';
  if(side&&!v.sent){const info=impInfo(v.fi,side),chk=impCheck(info,v.sub,v.out);
@@ -6604,39 +6687,8 @@ IN.impOut=el=>{const v=RM.impView;if(!v)return;v.out=el.value;impCard()};
 ACT.impOk=()=>{const v=RM.impView;if(!v||v.sent)return;const side=impMySide(v.fi),info=impInfo(v.fi,side);if(!side||!impCheck(info,v.sub,v.out).ok)return;
  const ch={sub:v.sub||'',out:v.sub?v.out:''};v.sent=true;
  if(isHost()){if(RM.imp&&RM.imp.fi===v.fi&&!RM.imp[side]){RM.imp[side]=ch;impStSend();impDone()}}else Room.send({t:'imp',fi:v.fi,sub:ch.sub,out:ch.out});impCard()};
-function impAsk(m){if(!HL||HL.mi!==m.fi||!TOUR.mp||!TOUR.mp[m.fi])return;const side=impMySide(m.fi),d=side?impAuto(m.fi,side):{sub:'',out:''};
- RM.impView={fi:m.fi,sub:d.sub,out:d.out,sent:false,st:null};impCard()}
-function impStSend(){const c=RM.imp;if(!c)return;const ms=matchSquads(c.fi);if(!ms)return;rsend({t:'impSt',fi:c.fi,rA:!!c.A,rB:!!c.B,nA:ms.m.A.name,nB:ms.m.B.name,aA:!!(c.A&&c.A.auto),aB:!!(c.B&&c.B.auto)})}
-function onImpSt(m){const v=RM.impView;if(!v||v.fi!==m.fi)return;v.st={A:{name:m.nA,ready:m.rA,auto:m.aA},B:{name:m.nB,ready:m.rB,auto:m.aB}};impCard()}
 ACT.impForce=()=>{const c=RM.imp;if(!isHost()||!c)return;['A','B'].forEach(k=>{if(!c[k])c[k]=impAuto(c.fi,k)});impStSend();impDone()};
-// host: pause playback at the break until both sides chose (or the time ran out / the viewer skipped)
-function impPause(tok){return new Promise(res=>{const fi=HL.mi,ms=matchSquads(fi);if(!ms){res();return}
- RM.imp={fi,A:null,B:null,res,tok};HL.phase='impact';
- for(const side of['A','B']){const sq=side==='A'?ms.sqA:ms.sqB;if(!(sq&&(isMyRoomSquad(sq)||isSideConnected(sq))))RM.imp[side]={...impAuto(fi,side),auto:true}}
- rsend({t:'impAsk',fi,deadline:0});
- impStSend();
- impDone()})}
-function impDone(){const c=RM.imp;if(!c||!c.A||!c.B)return;RM.imp=null;
- rsend({t:'impSet',fi:c.fi,impA:c.A.sub,outA:c.A.out,impB:c.B.sub,outB:c.B.out});c.res()}
-function onGuestImp(from,msg){const c=RM.imp;if(!isHost()||!c||msg.fi!==c.fi)return;const ms=matchSquads(c.fi);if(!ms)return;
- const side=ms.sqA&&seatId(ms.sqA)===from?'A':ms.sqB&&seatId(ms.sqB)===from?'B':null;if(!side||c[side])return;
- const info=impInfo(c.fi,side);c[side]=impCheck(info,msg.sub,msg.out).ok?{sub:msg.sub||'',out:msg.sub?msg.out:''}:impAuto(c.fi,side);impStSend();impDone()}
-// every client: replay the match with the final choice; innings 1 is unchanged, so playback continues from the break
-function applyImpSet(m){RM.impView=null;if(!TOUR||!TOUR.isRoom||!TOUR.mp||!TOUR.mp[m.fi])return;const ms=matchSquads(m.fi);if(!ms||!ms.sqA||!ms.sqB)return;
- const mp={...TOUR.mp[m.fi],impA:m.impA,outA:m.outA,impB:m.impB,outB:m.outB,manual:true},res=fixtureRun(mp,ms);TOUR.mp[m.fi]=mp;TOUR.ms[m.fi]=res;saveTour();
- if(HL&&HL.mi===m.fi){HL.m=res;HL.high=pickHL(res,urand(TOUR.seed+':hl:'+m.fi));HL.list=HL.mode==='full'?allEv(res):HL.high;if(HL.phase==='impact')HL.phase='play';hlCard('')}}
-// ===== END manual impact =====
 
-// ===== Resume a saved room tournament (owner 2026-11-28) =====
-function loadRoomSave(){
- const s=LSget('cricRoomTour1',null);
- try{
-  if(!s||s.v!==1||typeof s.seed!=='string'||s.seed.length>40||![5,10,20,50].includes(s.overs)||![1,2].includes(s.rounds)||!Array.isArray(s.teams)||s.teams.length<2||s.teams.length>16)return null;
-  const teams=s.teams.map(t=>Room._team(t,true));if(teams.some(t=>!t||t.ids.length<11))return null;
-  const mp={};Object.keys(s.mp||{}).forEach(k=>{const m=Room.validate({...s.mp[k],t:'matchPlay',fi:+k,silent:true},true);if(m)mp[+k]=m});
-  const fmt=s.fmt===2?2:1,total=planTournament(teams,s.seed,s.overs,s.rounds,fmt===1?{doubleRR:false}:{}).fixtures.length,played=Object.keys(mp).length;
-  return{fmt,seed:s.seed,overs:s.overs,rounds:s.rounds,level:s.level==='ipl'?'ipl':'intl',phys:true,host:String(s.host||''),teams,mp,st:Array.isArray(s.st)?s.st.map(x=>x==='r'||x==='h'?x:'u'):[],total,played}}
- catch(e){console.warn('saved room not read',e);return null}}
 ACT.resumeRoom=()=>{
  if(!(inRoom()&&Room.isHost)||TOUR)return;const sv=loadRoomSave();if(!sv){toast('No saved room tournament',true);return}
  const hostName=myOwner(),mem=Room.members;
