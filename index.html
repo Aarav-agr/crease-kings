@@ -1194,7 +1194,8 @@ html.mobile-ui button.sq-tag.inj-tag{min-height:44px;min-width:44px;padding:0 12
 #app2 button.m-card:hover:not(:disabled),#app2 button.m-card:focus-visible{border-color:var(--club-2)}
 #app2 button.m-card:active:not(:disabled){scale:.985}
 #app2 .m-card>.m-art{position:absolute;right:var(--s-4);top:var(--s-4);width:88px;height:auto;color:var(--club-2);opacity:.6;pointer-events:none}
-#app2 .m-name{font:900 clamp(28px,3.4vw,44px)/.92 var(--f-display);letter-spacing:.02em;text-transform:uppercase;overflow-wrap:anywhere}
+#app2 .m-name{font:900 clamp(26px,2.6vw,40px)/.92 var(--f-display);letter-spacing:.02em;text-transform:uppercase;overflow-wrap:break-word;hyphens:none}
+#app2 .m-card:not(.m-lock):not(.m-cont) .m-name{padding-right:52px}
 #app2 .m-sub{font:700 var(--t-s)/1.2 var(--f-text);letter-spacing:.14em;text-transform:uppercase;color:var(--acc)}
 #app2 .m-desc{max-width:34ch;font-size:var(--t-s);line-height:1.45;color:var(--txt-2)}
 #app2 .m-cta{display:inline-flex;align-items:center;gap:var(--s-2);min-height:44px;margin-top:var(--s-3);font:800 var(--t-l)/1 var(--f-display);letter-spacing:.07em;text-transform:uppercase;color:var(--acc)}
@@ -5477,7 +5478,7 @@ function choosePlan(bp,pp,ph,rand=R){
 // pbIA/pbIR/pbIS = bat-speed scale for attack/rotate/survive intent; pbSk = bat-speed gain per point of (bat+phase stat)/2 above 78; pbHot = lowest bat-speed scale for a batter who is already scoring far above the norm (1 = off); pbSpOut = scale of the bowled/lbw chance for a spinner in the powerplay; pbSpPP = intent drop against spin in the powerplay; pbAI/pbNI = intent shift for aggressors/anchors (physics only); pbIB/pbIPh = intent gain per point of bat / phase stat above 75.
 // pbE* = extra execution scatter for a poor contact score c; pbPow* = bat-speed scale.
 const PBT={pbSpOutK:.75,pbPaOutK:1.15,pbPit:7,pbNew:.6,pbSpinK:.1,pbPaceK:1.6,pbBowl:1.2,pbZ:.245,pbY:.205,pbT:.41,pbEZ:.07,pbEY:.055,pbET:4.5,pbPow:.83,pbLoft:.802,pbIpl:1.08,pbIplG:.99,pbIA:1.04,pbIR:.94,pbIS:.88,pbAI:.12,pbNI:.06,pbSpPP:.2,pbHot:.9,pbSpOut:.3,pbSk:0,pbIB:.0015,pbIPh:.002,pbEdgeEl:22,pbEdgePace:9,pbEdgePit:1.5,pbOut:.7};
-const TUNE={riskBalls:10,riskW:.25,openBalls:24,stead:.85,steadBalls:84,spinBand:.8,ppPow:1.05,peMin:.1,peLen:26,spinPow:1,midPow:1.05,deathPow:1.9,deathErr:.15,govCurve:1.12,govRamp:30,govS:.6,spPPsafe:.4,spPP:8,ppW:.9,setLoft:1.38,ground:1.34,fat1:.62,fat2:.5,iplLoft:1.25,iplGround:1.13,iplRisk:.45,iplRiskFrom:6,iplRiskSet:2,iplSettle:.35,iplNewPen:.4,iplSettleLen:16,iplFat:1,iplHotRisk:1.2,iplChaseI:.03,iplTempo:.22,iplTempoRisk:0,iplTempoFade:50};
+const TUNE={riskBalls:10,riskW:.25,openBalls:24,stead:.85,steadBalls:84,spinBand:.8,ppPow:1.05,peMin:.1,peLen:26,spinPow:1,midPow:1.05,deathPow:1.9,deathErr:.15,govCurve:1.12,govRamp:30,govS:.6,spPPsafe:.4,spPP:8,ppW:.9,setLoft:1.38,ground:1.34,fat1:.62,fat2:.5,iplLoft:1.25,iplGround:1.13,iplRisk:.45,iplRiskFrom:6,iplRiskSet:2,iplSettle:.35,iplNewPen:.4,iplSettleLen:16,iplFat:1,iplHotRisk:1.2,iplChaseI:.03,iplTempo:.22,iplTempoRisk:0,iplTempoFade:50,mgrAggr:[-.3,-.15,0,.05,.08],mgrAreaHit:8,mgrSlogOut:[.005,.03]};
 // Ball wear (owner 2026-11-28): the ball ages with the overs bowled with it (T20: one ball; 40+ overs: two balls, so half the overs each).
 // new ball: extra swing fades smoothly (nbFrom..nbTo overs of age); shine fades so conventional swing drops (shine);
 // old ball: modest reverse swing for fast bowlers (kph >= revKph) from revFrom overs of age; old ball is slightly softer (soft = exit-speed loss at full age).
@@ -5574,6 +5575,8 @@ function innings(bat,bowl,overs,target,cond){
     bw.push({n:sub.n,o:0,r:0,w:0,sk:sub.bowl+F(sub.n)+(sub.sp?pit.spin:pit.pace),sp:sub.sp,t:sub.bw,p:sub});
     swBowlDone=true;swapBowlNow=true;swapEv('bowl',sw,o,legal)}}
   return swapBowlNow};
+ // Manager v1: validated captain log (cond.mgrLog, team letters; cond.mgrBat = batting side's letter). Sticky plans/aggr live in null-proto maps: names come from room messages.
+ const mLog=Array.isArray(cond.mgrLog)?cond.mgrLog:[],mPlan=Object.create(null),mAggr=Object.create(null),mArea=Object.create(null),dec=[],SPINP=new Set(['tight lines','turn it away',"wrong'un plan",'flight and tempt','darts']);
  for(let o=0;o<overs&&wk<wkMax;o++){
   trySwap(o,0,false,null);
   const ph=o<ppE?'pp':o>=dS?'death':'mid';
@@ -5590,7 +5593,13 @@ function innings(bat,bowl,overs,target,cond){
    return v};
   let cand=bw.map((b,i)=>i).filter(i=>i!==lastB&&bw[i].o<cap);if(!cand.length)cand=bw.map((b,i)=>i).filter(i=>bw[i].o<cap);
   const noise=cand.map(()=>gsRes()*(2+(1-capQ)*6));
-  const bi=cand.reduce((x,y,k)=>sc(bw[y])+noise[k]>sc(bw[x])+noise[cand.indexOf(x)]?y:x,cand[0]);const B=bw[bi],bp=B.p;lastB=bi;
+  let bi=cand.reduce((x,y,k)=>sc(bw[y])+noise[k]>sc(bw[x])+noise[cand.indexOf(x)]?y:x,cand[0]),bSrc='assist';
+  for(const e of mLog){if(!e||typeof e!=='object'||e.o!==o)continue;const bat1=e.team===cond.mgrBat;
+   if(!bat1&&e.plan&&typeof e.plan==='object')for(const[k,v]of Object.entries(e.plan))if(Object.prototype.hasOwnProperty.call(PLANS,v))mPlan[k]=v;
+   if(!bat1&&e.area&&typeof e.area==='object')for(const[k,v]of Object.entries(e.area))if(v&&typeof v==='object'&&typeof v.len==='string'&&v.len.length===1&&'YFGBS'.includes(v.len)&&typeof v.line==='string'&&v.line.length===1&&'LMOW'.includes(v.line))mArea[k]={len:v.len,line:v.line};
+   if(bat1&&e.aggr&&typeof e.aggr==='object')for(const[k,v]of Object.entries(e.aggr))if(Number.isInteger(v)&&v>=-2&&v<=2)mAggr[k]=v;
+   if(!bat1&&typeof e.bowler==='string'){const j=bw.findIndex(b=>b.n===e.bowler);if(j>=0&&j!==lastB&&bw[j].o<cap&&e.bowler!==keeper.n){bi=j;bSrc='log'}}}
+  const B=bw[bi],bp=B.p;lastB=bi;
   const bwhy=(()=>{const e=typeEdge(bp,bat.p[st]);if(capQ>.3&&e>=5)return (bp.sp?BTN[bp.bt]:bp.la?'left-arm pace':'pace')+' at '+sur(bat.p[st].n);
    if(ph==='death'&&B.t==='D')return 'death specialist';if(ph==='pp'&&B.t==='W')return 'new-ball swing';if(ph==='mid'&&B.sp)return 'spin in the middle overs';return 'best available'})();
   let others=bowl.p.filter(p=>p.n!==B.n&&p.n!==keeper.n);
@@ -5600,7 +5609,7 @@ function innings(bat,bowl,overs,target,cond){
    if(target&&runs>=target)break;
    const P=bs[st],pp=bat.p[st],side=pp.lh?-1:1;
    // --- bowler plan for this batter, then the captain's field for it (changes when the striker changes)
-   if(!plans[pp.n])plans[pp.n]=choosePlan(bp,pp,ph,bowlR);
+   if(!plans[pp.n]){plans[pp.n]=choosePlan(bp,pp,ph,bowlR);const m=mPlan[pp.n];if(m&&SPINP.has(m)===!!bp.sp)plans[pp.n]=m}
    const plan=plans[pp.n],PL=PLANS[plan];
    if(curK!==pp.n){curK=pp.n;
     const defend=!!target&&(target-runs)/Math.max(1,overs*6-balls)*6>10;
@@ -5618,10 +5627,11 @@ function innings(bat,bowl,overs,target,cond){
    const avoid=(k,f)=>1-f*biq;                               // smart bowlers avoid the batter's strong shots
    const ss=pp.ss,strongPull=ss.includes('pulls')||ss.includes('hooks'),strongDrive=ss.includes('plays the cover drive')||ss.includes('drives straight'),strongFlick=ss.includes('flicks off the pads'),strongSweep=ss.includes('sweeps')||ss.includes('slog-sweeps');
    const lw=(arr)=>arr.map(([k,w])=>[k,w*M(PL.L,k)*(k==='S'&&strongPull&&plan!=='short-ball plan'?avoid(k,.6):1)*(k==='F'&&(strongDrive&&!bp.sp||strongSweep&&bp.sp)?avoid(k,.3):1)]);
-   let len=B.sp?choose(bowlR,lw(ph==='death'?[['F',.3],['G',.45],['B',.2],['S',.05]]:[['F',.22],['G',.55],['B',.2],['S',.03]]))
-    :choose(bowlR,lw(ph==='pp'?[['F',.3],['G',.45],['B',.15],['S',.07],['Y',.03]]:ph==='mid'?[['F',.15],['G',.4],['B',.3],['S',.12],['Y',.03]]:[['Y',B.t==='D'?.5:.35],['F',.1],['G',.1],['B',.18],['S',.15]]));
+   const ar=mArea[pp.n],ab=(arr,k)=>{if(!ar)return arr;const a=arr.some(x=>x[0]===k)?arr:[...arr,[k,.05]];return a.map(([kk,w])=>kk===k?[kk,w*TUNE.mgrAreaHit*(.5+q01(bp.acc))]:[kk,w])}; // manager 'where to bowl' cell: boost its key, same single choose()
+   let len=B.sp?choose(bowlR,ab(lw(ph==='death'?[['F',.3],['G',.45],['B',.2],['S',.05]]:[['F',.22],['G',.55],['B',.2],['S',.03]]),ar&&ar.len))
+    :choose(bowlR,ab(lw(ph==='pp'?[['F',.3],['G',.45],['B',.15],['S',.07],['Y',.03]]:ph==='mid'?[['F',.15],['G',.4],['B',.3],['S',.12],['Y',.03]]:[['Y',B.t==='D'?.5:.35],['F',.1],['G',.1],['B',.18],['S',.15]]),ar&&ar.len));
    const seen=bowlerMemory[pp.n]&&bowlerMemory[pp.n][bp.n];
-   let line=choose(bowlR,(ph==='death'&&!B.sp?[['O',.35],['M',.3],['W',.3],['L',.05]]:[['O',.5],['M',.3],['W',.13],['L',.07]]).map(([k,w])=>[k,w*M(PL.N,k)*(k==='L'&&strongFlick?avoid(k,.5):1)*(seen&&seen.lastRuns>=4&&seen.lastLine===k?.55:1)]));
+   let line=choose(bowlR,ab((ph==='death'&&!B.sp?[['O',.35],['M',.3],['W',.3],['L',.05]]:[['O',.5],['M',.3],['W',.13],['L',.07]]).map(([k,w])=>[k,w*M(PL.N,k)*(k==='L'&&strongFlick?avoid(k,.5):1)*(seen&&seen.lastRuns>=4&&seen.lastLine===k?.55:1)]),ar&&ar.line));
    const V=bp.vars,vw=a=>a.filter(x=>x[1]>0).map(([k,w])=>[k,w*M(PL.V,k)]);
    let vr,vx='';
    if(B.sp){vr=choose(bowlR,vw([['',.45],['flighted',.25],['wrong one',V.includes('wrong one')||V.includes('carrom ball')?.18:0],['arm ball',V.includes('arm ball')?.12:.04],['quicker one',.12]]));
@@ -5642,8 +5652,8 @@ function innings(bat,bowl,overs,target,cond){
    let bad=0;
    const ctl=B.sk*.6+bp.acc*.4;
    if(bowlR()<.3-ctl*.0026){bad=1;const m=choose(bowlR,B.sp?[[['S','O'],.35],[['T','M'],.25],[['G','L'],.25],[['WD'],.15]]:[[ ['T','M'],.25],[['F','W'],.25],[['S','W'],.2],[['G','L'],.2],[['WD'],.1]]);
-    if(m[0]==='WD'){runs++;ext++;B.r++;delete setupStates[pp.n];ev.push({k:'WD',r:1,bat:pp.n,bp:pp,bowl:B.n,bsp:B.sp,bkph:bp.kph,bact:bp.act,bowlHand:bp.lh?'L':'R',bowlGroup:bp.sgw,ov:o+'.'+(legal+1),team:bat.name,sc:runs+'/'+wk,dl:B.sp?'drifts down leg, wide':'sprays it wide',len:'G',ln:'W'});continue}len=m[0];line=m[1];if(len==='S'&&B.sp)vr='long hop';else if(len!=='S'&&vr==='bouncer')vr=''}
-   if(!B.sp&&bowlR()<.015){runs++;ext++;B.r++;delete setupStates[pp.n];ev.push({k:'WD',r:1,bat:pp.n,bp:pp,bowl:B.n,bsp:B.sp,bkph:bp.kph,bact:bp.act,bowlHand:bp.lh?'L':'R',bowlGroup:bp.sgw,ov:o+'.'+(legal+1),team:bat.name,sc:runs+'/'+wk,dl:'down the leg side, wide',len:'G',ln:'L'});continue}
+    if(m[0]==='WD'){runs++;ext++;B.r++;delete setupStates[pp.n];ev.push({k:'WD',r:1,bat:pp.n,bp:pp,bowl:B.n,bsp:B.sp,bkph:bp.kph,bact:bp.act,bowlHand:bp.lh?'L':'R',bowlGroup:bp.sgw,ov:o+'.'+(legal+1),team:bat.name,sc:runs+'/'+wk,dl:B.sp?'drifts down leg, wide':'sprays it wide',len:'G',ln:'W',...(ar&&{atgt:{len:ar.len,line:ar.line}})});continue}len=m[0];line=m[1];if(len==='S'&&B.sp)vr='long hop';else if(len!=='S'&&vr==='bouncer')vr=''}
+   if(!B.sp&&bowlR()<.015){runs++;ext++;B.r++;delete setupStates[pp.n];ev.push({k:'WD',r:1,bat:pp.n,bp:pp,bowl:B.n,bsp:B.sp,bkph:bp.kph,bact:bp.act,bowlHand:bp.lh?'L':'R',bowlGroup:bp.sgw,ov:o+'.'+(legal+1),team:bat.name,sc:runs+'/'+wk,dl:'down the leg side, wide',len:'G',ln:'L',...(ar&&{atgt:{len:ar.len,line:ar.line}})});continue}
    if(!bad&&len==='Y'&&bowlR()<(1-bp.acc/100)*.35){len='T';bad=1}  // missed yorker = full toss
    const dlText=(vr&&vr!=='bouncer'&&vr!=='long hop'?(vx||vr)+', ':'')+(vr==='bouncer'||vr==='long hop'?vr:LEN[len])+' '+LIN[line];
    const capBowler=capQ?{...bp,acc:bp.acc+capQ*15,sk:bp.sk+capQ*15}:bp;
@@ -5677,6 +5687,7 @@ function innings(bat,bowl,overs,target,cond){
    if(P.b>=8&&pp.bat>=70)I-=.02;                             // established batters use their read to keep scoring
    I-=hot*.2+Math.min(.16,Math.max(0,boundaryStreak-1)*.08); // hot starts and boundary streaks regress slightly
    I+=(batR()-.5)*.12;                                       // batter's independent decision noise
+   const mav=mAggr[pp.n]||0;if(mav)I+=TUNE.mgrAggr[mav+2];  // manager aggression, before the clamp
    if(cond.physBat&&B.sp&&ph==='pp')I-=PBT.pbSpPP; // physics: batters do not take extra risks against a spinner in the powerplay
    if(cond.physBat)I+=(pp.bph[ph]-75)*PBT.pbIPh+(pp.bat-75)*PBT.pbIB; // physics: intent follows the overall bat stat and the phase stat
    if(overs>=40)I-=.08;I=Math.max(.05,Math.min(.98,I));
@@ -5722,6 +5733,8 @@ function innings(bat,bowl,overs,target,cond){
    const streakPenalty=Math.min(.12,Math.max(0,boundaryStreak-1)*.06);
    let c=clamp(.14+(overs>=40?.045:0)+s*1.1+(sh[9]-.8)*.6-srk*.45+gsRes()*.32-(P.b<6?.08:0)-(vr&&!bad&&vr!=='bouncer'?.06:0)+(ss.includes(sn)?.08:0)-streakPenalty+(predicted.q-.55)*.08,-1,1);
    let pbr=null;
+   // Manager Attack/Slog: chance that a struck ball is a mistimed skier (high, short; real physics decides the catch). Draws only when aggr>0, so no-log matches are unchanged.
+   const mso=mav>0&&!sdef?TUNE.mgrSlogOut[mav-1]:0,mis=mso>0&&resR()<mso;
    if(cond.physBat&&!/^(leaves it|ducks under it)$/.test(sn)){
     // physics batting: the swing (shot arc) is aimed at where the batter READ the ball, with execution errors that grow as
     // the contact score c falls; then the swing and the real ball are stepped together (src/physbat.js).
@@ -5738,9 +5751,9 @@ function innings(bat,bowl,overs,target,cond){
    if(predicted.contact==='middle')c=Math.max(c,.65);else if(predicted.contact==='edge')c=Math.min(c,-.4);else c=Math.min(c,-.7);
    legal++;balls++;P.b++;
    let res={r:0},out=predicted.out?{how:predicted.out}:null;
-   const resolveBall=(an,q,lofted,edge,power)=>{
+   const resolveBall=(an,q,lofted,edge,power,sky)=>{
     const intentHigh=I>.62||press>.35||ph==='death'||(pp.bs==='A'&&pp.tmp<60);
-    const pl=pbr&&pbr.v0!=null?{v0:pbr.v0,el:pbr.el+(pbr.contact==='edge'?(PBT.pbEdgeEl+(B.sp?0:PBT.pbEdgePace+pit.pace*PBT.pbEdgePit))*clamp(25/Math.max(10,pbr.v0),.45,1.3):0),dir:pbr.dir*side}:{};
+    const pl=sky?{v0:16+resR()*8,el:50+resR()*20,dir:pbr&&pbr.dir!=null?pbr.dir*side:an*180/Math.PI}:pbr&&pbr.v0!=null?{v0:pbr.v0,el:pbr.el+(pbr.contact==='edge'?(PBT.pbEdgeEl+(B.sp?0:PBT.pbEdgePace+pit.pace*PBT.pbEdgePit))*clamp(25/Math.max(10,pbr.v0),.45,1.3):0),dir:pbr.dir*side}:{};
     const ropeM=cond.rope?cond.rope(pl.dir!=null?pl.dir:an*180/Math.PI):65; // real rope distance in this direction (home ground), 65 m = old fixed value
     const z=PHY.resolve({...pl,q,lofted:pl.v0!=null?pl.el>12:lofted,edge,power:power*(sl?(P.b<8?(atk?1:.9):TUNE.setLoft)*.96:TUNE.ground)*(1-capQ*.035)*(level==='ipl'?(sl?TUNE.iplLoft:TUNE.iplGround)*(1+(tempo-1)*clamp(1-P.r/TUNE.iplTempoFade,0,1)):1),dirDeg:an*180/Math.PI,fielders:phyFielders,rand:resR,BR:ropeM,BR4:ropeM,BR6:ropeM,mu:clamp(2.35-pit.bat*.06-(level==='ipl'?.3:0),1.6,3.4),intentHigh,spd01:.5});
     const f=z.fi>=0?xy[z.fi]:null;
@@ -5755,10 +5768,11 @@ function innings(bat,bowl,overs,target,cond){
     // IPL: batters who attack mistime more as they get set (real set batters get out more often, not less). Only the IPL level uses this, so intl seeds are unchanged.
     if(level==='ipl'&&!sdef&&P.b>=TUNE.iplRiskFrom){const rk=clamp(srk*TUNE.iplRisk*(.6+I)*(1+Math.min(1,P.r/40)*TUNE.iplRiskSet)*(1+hot*TUNE.iplHotRisk)*Math.max(.3,1+(tempo-1)*TUNE.iplTempoRisk),0,.6);if(resR()<rk)q=clamp(q*(.4+resR()*.3),.15,.55)}
     const an=(sd+gsRes()*ssp*(1.3-q))*side*Math.PI/180;
-    const power=clamp((.9+pp.bat/360+spw*.12)*(1-settle*(sl?.55:.75)*(level==='ipl'?TUNE.iplSettle:1))*(P.b<8?(level==='ipl'?1-(1-(atk?.9:.75))*TUNE.iplSettle:atk?.9:.75):1)*(P.r>=45?TUNE.fat2:P.r>=25?TUNE.fat1:1)*(level==='ipl'&&P.r>=25?TUNE.iplFat:1)*hotCap*(pit.bat>0?1.03:1)*(overs>=40?.85:target?.96:.96)*softF*pw,.8,1.4)*(sl?1:(btInt==='attack'?1:btInt==='rotate'?.80:.58));res=resolveBall(an,q,!!sl,false,power);if(res.c)out={how:'c',f:res.c}}
+    const power=clamp((.9+pp.bat/360+spw*.12)*(1-settle*(sl?.55:.75)*(level==='ipl'?TUNE.iplSettle:1))*(P.b<8?(level==='ipl'?1-(1-(atk?.9:.75))*TUNE.iplSettle:atk?.9:.75):1)*(P.r>=45?TUNE.fat2:P.r>=25?TUNE.fat1:1)*(level==='ipl'&&P.r>=25?TUNE.iplFat:1)*hotCap*(pit.bat>0?1.03:1)*(overs>=40?.85:target?.96:.96)*softF*pw,.8,1.4)*(sl?1:(btInt==='attack'?1:btInt==='rotate'?.80:.58));res=resolveBall(an,q,!!sl||mis,false,power,mis);if(res.c)out={how:'c',f:res.c}}
    if(res.ro)out={how:'ro',f:res.ro};
    const base={bage:Math.round(bAge*10)/10,bat:P.n,bowl:B.n,bp:pp,bact:bp.act,bsp:B.sp,bt:bp.bt,bRole:B.t,bowlHand:bp.lh?'L':'R',bkph:bp.kph,bowlAction:bp.act,bowlGroup:bp.sgw,hot:!!hot,hotSR:Math.round(srBefore),ov:o+'.'+legal,team:bat.name,tgt:target,dl:dlText,shot:sn,len,lx:{W:-.55,O:-.2,M:0,L:.2}[line]*side,air:!!sl||c<-.35&&c>=-.65,
     fi:(()=>{const f=out&&out.f||res.c||res.drop||res.ro||res.by||res.mis;return f&&f.pos!=='keeper'?xy.indexOf(f):-1})(),ex:res.end?res.end[0]:0,ey:res.end?res.end[1]:0,carry:res.carry||0,phy:res.phy,fx:fieldFx};
+   if(ar)base.atgt={len:ar.len,line:ar.line}; // intended cell (ev.tgt is already the chase target)
    base.dlm=dl;base.batm={pred:[({O:-.34,M:0,W:.43,L:.31}[btRead.ln]||0)+dl.swing*.8/100,({Y:.35,T:.55,F:.8,G:.8,B:.65,S:1.3}[btRead.len]||.8)],gapX:predicted.gapX,gapH:predicted.gapH,gapT:predicted.gapT,contact:predicted.contact};if(pbr){const p=pbr.pb,r3=x=>x==null?null:Math.round(x*1000)/1000;base.phb={k:p.key,kind:p.kind||pbr.contact,bk:p.back?1:0,t:r3(p.tErr),P0:p.P0.map(r3),hA:r3(p.hA),zA:r3(p.zA),vb:r3(p.vb),tau:r3(p.tau),a:r3(p.along),x:r3(p.across),bs:r3(p.batSpeed),v0:r3(pbr.v0),el:r3(pbr.el),dir:r3(pbr.dir)}} // physics batting: the 3D view replays this exact swing and contact
    base.ang=Math.atan2(base.ex,base.ey);base.ln=line;base.bvr=vr;base.bad=bad;base.c=c; // render-only fields, no RNG use
    // AI fields (no RNG use): plan, field, captain, matchup and batter decision
@@ -5793,11 +5807,12 @@ function innings(bat,bowl,overs,target,cond){
    if(pr<100&&P.r>=100)ev.push({...base,...live,k:'100'});else if(pr<50&&P.r>=50)ev.push({...base,...live,k:'50'});
    if(rr%2)[st,ns]=[ns,st];
   }
+  dec.push({o,bowler:B.n,plan:{...plans},aggr:{...mAggr},area:{...mArea},src:{bowler:bSrc}});
   B.o+=legal/6;Object.keys(setupStates).forEach(k=>delete setupStates[k]);[st,ns]=[ns,st];
   if(target&&runs>=target)break;
  }
  bs.forEach((p,i)=>{if(!p.out&&(p.b||i===st||i===ns)&&i<next)p.out='not out'});
- return{team:bat.name,runs,wk,balls,ext,bs,bw:bw.filter(b=>b.o>0).map(({p,...b})=>b),ev,capt:capt.n,keeper:keeper.n,kpStandIn:standIn};
+ return{team:bat.name,runs,wk,balls,ext,bs,bw:bw.filter(b=>b.o>0).map(({p,...b})=>b),ev,capt:capt.n,keeper:keeper.n,kpStandIn:standIn,dec};
 }
 const hasKeeper=team=>!!team&&Array.isArray(team.p)&&team.p.some(p=>p.keep);
 const ov=b=>Math.floor(b/6)+(b%6?'.'+b%6:'');
@@ -5852,7 +5867,8 @@ function match(A,B,overs,ko,label,aiSeed,opts={}){
  const batFirst=opts.toss&&(opts.toss.batFirst==='A'||opts.toss.batFirst==='B')?(opts.toss.batFirst==='A'?A:B):rBatFirst,other=batFirst===A?B:A;
  const tossWinner=opts.toss&&(opts.toss.winner==='A'||opts.toss.winner==='B')?(opts.toss.winner==='A'?A:B):(tossA?A:B);
  const sw=planSwaps(A,B,batFirst,other,opts.impact,cond); // new form: the sub comes in DURING an innings (opts.impact.X.at)
- const c1={...cond,swBat:sw.bat1,swBowl:sw.bowl1};
+ const mg=opts.mgr&&Array.isArray(opts.mgr.log)?opts.mgr.log:[],bfL=batFirst===A?'A':'B',mgOf=(n,bl)=>({mgrLog:mg.filter(e=>e&&e.inn===n),mgrBat:bl}); // super overs use plain cond: no log
+ const c1={...cond,swBat:sw.bat1,swBowl:sw.bowl1,...mgOf(1,bfL)};
  const i1=innings(batFirst,other,overs,0,c1);
  const swapped1=i1.ev.find(e=>e.k==='IMP');
  const imp=sw.rest?applyImpactSubs(batFirst,other,A,sw.rest,cond):{batFirst2:batFirst,other2:other,impacts:[]};
@@ -5860,7 +5876,7 @@ function match(A,B,overs,ko,label,aiSeed,opts={}){
  let b2=imp.batFirst2,o2=imp.other2;
  if(sw.byTeam.batFirst&&swapped1&&swapped1.team===batFirst.name)b2=xiAfter(b2,sw.byTeam.batFirst);
  if(sw.byTeam.other&&swapped1&&swapped1.team===other.name)o2=xiAfter(o2,sw.byTeam.other);
- const c2={...cond,swBat:sw.bat2,swBowl:sw.bowl2};
+ const c2={...cond,swBat:sw.bat2,swBowl:sw.bowl2,...mgOf(2,bfL==='A'?'B':'A')};
  const i2=innings(o2,b2,overs,i1.runs+1,c2);
  const imps=[...imp.impacts];
  for(const w of sw.all){const ex=[...i1.ev,...i2.ev].find(e=>e.k==='IMP'&&e.in===w.inP.n);imps.push({team:w.team.name,sub:w.inP.n,out:w.out,role:ex?ex.side:w.role,at:w.at,applied:!!ex,ov:ex?ex.ov:null,inn:w.at.inn})}
@@ -6060,7 +6076,7 @@ const Room = {
   isHost: false, code: '', myId: '', members: [],
   ID_PREFIX: 'creasekings-v1-',
   // Protocol version: raise it when a message changes in a way an older page cannot read. Host and guest must match (hello carries it, host answers with 'ver').
-  VERSION: 2, OLD_MSG: 'Your page is out of date. Reload to join.', _verCb: null,
+  VERSION: 3, OLD_MSG: 'Your page is out of date. Reload to join.', _verCb: null,
   ALPHABET: 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789',
   EMOJI: ['👏', '🔥', '😱', '😂', '🏏', '🎉', '😭', '💯'],
   MAX_BYTES: 200 * 1024, MAX_GUESTS: 12, TIMEOUT_MS: 12000, RATE_N: 20, RATE_MS: 5000,
@@ -6142,11 +6158,28 @@ const Room = {
     if (bat.includes(null) || bat.includes('') || bowl === null || bowl === '' || new Set(bat).size !== 3) return null;
     return { bat, bowl };
   },
+  // Manager decision log (docs/CONTRACT.md Manager v1): shape and size only, the engine checks the meaning
+  _mgrLog(a) {
+    if (!Array.isArray(a) || !a.length || a.length > 120) return null;
+    const str = v => typeof v === 'string' && v.length > 0 && v.length <= 60, out = [];
+    const map = (v, ok) => { if (!v || typeof v !== 'object' || Array.isArray(v)) return null; const r = {}; let n = 0; for (const k of Object.keys(v)) { if (++n > 15) return null; if (!str(k) || k === '__proto__' || !ok(v[k])) return null; r[k] = typeof v[k] === 'object' ? { ...v[k] } : v[k]; } return r; };
+    for (const e of a) {
+      if (!e || typeof e !== 'object' || (e.inn !== 1 && e.inn !== 2) || !Number.isInteger(e.o) || e.o < 0 || e.o > 49 || (e.team !== 'A' && e.team !== 'B')) return null;
+      const x = { inn: e.inn, o: e.o, team: e.team };
+      if (e.bowler != null) { if (!str(e.bowler)) return null; x.bowler = e.bowler; }
+      if (e.plan != null) { const r = map(e.plan, str); if (!r) return null; x.plan = r; }
+      if (e.aggr != null) { const r = map(e.aggr, v => Number.isInteger(v) && v >= -2 && v <= 2); if (!r) return null; x.aggr = r; }
+      if (e.area != null) { const r = map(e.area, v => v && typeof v === 'object' && 'YFGBS'.includes(v.len) && v.len.length === 1 && 'LMOW'.includes(v.line) && v.line.length === 1); if (!r) return null; for (const k in r) r[k] = { len: r[k].len, line: r[k].line }; x.area = r; }
+      out.push(x);
+    }
+    return out;
+  },
+  _HL: ['all', 'key', 'four6', 'wkt', 'chance'],
   validate(m, fromHost) {
     try {
       if (!m || typeof m !== 'object' || Array.isArray(m) || typeof m.t !== 'string') return null;
       if (new TextEncoder().encode(JSON.stringify(m)).length > this.MAX_BYTES) return null;
-      const guestTypes = ['hello', 'team', 'xi', 'toss', 'imp', 'pitch', 'so', 'swap', 'react'], hostTypes = ['ver', 'badver', 'state', 'tour', 'matchPrep', 'matchPlay', 'impAsk', 'impSt', 'impSet', 'soAsk', 'soSt', 'soSet', 'swapSet', 'reveal', 'view', 'react', 'teamResult'];
+      const guestTypes = ['hello', 'team', 'xi', 'toss', 'imp', 'pitch', 'so', 'swap', 'react', 'mgrPlan'], hostTypes = ['ver', 'badver', 'state', 'tour', 'matchPrep', 'matchPlay', 'impAsk', 'impSt', 'impSet', 'soAsk', 'soSt', 'soSet', 'swapSet', 'reveal', 'view', 'react', 'teamResult', 'mgrGo', 'mgrSt', 'mgrOver', 'mgrHl'];
       if (!(fromHost ? hostTypes : guestTypes).includes(m.t)) return null;
       switch (m.t) {
         case 'hello': {
@@ -6259,7 +6292,7 @@ const Room = {
         case 'matchPrep': {
           if (!this._isNum(m.fi, 0, 500) || !Number.isInteger(m.fi)) return null;
           if (!this._isNum(m.pitch, -1, 3) || !Number.isInteger(m.pitch)) return null;
-          const mode = m.mode === 'full' ? 'full' : 'highlights';
+          const mode = m.mode === 'full' || m.mode === 'manager' ? m.mode : 'highlights';
           const phase = ['setup', 'toss', 'xi'].includes(m.phase) ? m.phase : 'setup';
           const tossWinner = (m.tossWinner === 'A' || m.tossWinner === 'B') ? m.tossWinner : '';
           const tossChoice = (m.tossChoice === 'bat' || m.tossChoice === 'bowl') ? m.tossChoice : '';
@@ -6275,7 +6308,7 @@ const Room = {
           const impA = this._subName(m.impA), impB = this._subName(m.impB);
           if (impA === null || impB === null) return null;
           if (!this._isNum(m.pitch, -1, 3) || !Number.isInteger(m.pitch)) return null;
-          const mode = m.mode === 'full' ? 'full' : 'highlights';
+          const mode = m.mode === 'full' || m.mode === 'manager' ? m.mode : 'highlights';
           const tossWinner = (m.tossWinner === 'A' || m.tossWinner === 'B') ? m.tossWinner : '';
           const batFirst = (m.batFirst === 'A' || m.batFirst === 'B') ? m.batFirst : '';
           const o = { t: 'matchPlay', fi: m.fi, xiA, xiB, impA, impB, pitch: m.pitch, mode, tossWinner, batFirst, inj: m.inj !== false };
@@ -6287,7 +6320,33 @@ const Room = {
           const wA = m.swapA ? this._swap(m.swapA) : null, wB = m.swapB ? this._swap(m.swapB) : null; if (wA) o.swapA = wA; if (wB) o.swapB = wB;
           if (m.so && typeof m.so === 'object') { const a = this._soPick(m.so.A), b = this._soPick(m.so.B); if (a && b) { o.so = { A: a, B: b }; o.soSet = true; } }
           if (this._isNum(m.pband, 0, 4) && Number.isInteger(m.pband) && ['flat', 'seam', 'spin', 'balanced'].includes(m.ptype)) { o.pband = m.pband; o.ptype = m.ptype; }
+          const ml = this._mgrLog(m.mgrLog); if (ml) o.mgrLog = ml;
           return o;
+        }
+        // Online manager duel (docs/CONTRACT.md): shape and size only, the host checks the meaning
+        case 'mgrGo': {
+          const o = this.validate({ ...m, t: 'matchPlay', mgrLog: null, manual: false, silent: false, so: null, swapA: null, swapB: null }, true); if (!o) return null;
+          return { ...o, t: 'mgrGo', mode: 'manager', hl: this._HL.includes(m.hl) ? m.hl : 'all' };
+        }
+        case 'mgrPlan': {
+          if (!this._isNum(m.fi, 0, 500) || !Number.isInteger(m.fi) || (m.inn !== 1 && m.inn !== 2)) return null;
+          let e = null;
+          if (m.e != null) { if (typeof m.e !== 'object') return null; const l = this._mgrLog([{ ...m.e, inn: m.inn, o: m.o, team: 'A' }]); if (!l) return null; const { inn, o, team, ...r } = l[0]; e = r; }
+          else if (!Number.isInteger(m.o) || m.o < 0 || m.o > 49) return null;
+          return { t: 'mgrPlan', fi: m.fi, inn: m.inn, o: m.o, e, ready: m.ready === true };
+        }
+        case 'mgrSt': {
+          if (!this._isNum(m.fi, 0, 500) || !Number.isInteger(m.fi) || (m.inn !== 1 && m.inn !== 2) || !Number.isInteger(m.o) || m.o < 0 || m.o > 50) return null;
+          return { t: 'mgrSt', fi: m.fi, inn: m.inn, o: m.o, readyA: m.readyA === true, readyB: m.readyB === true };
+        }
+        case 'mgrOver': {
+          if (!this._isNum(m.fi, 0, 500) || !Number.isInteger(m.fi) || !Array.isArray(m.log)) return null;
+          const log = m.log.length ? this._mgrLog(m.log) : []; if (!log) return null;
+          return { t: 'mgrOver', fi: m.fi, log };
+        }
+        case 'mgrHl': {
+          if (!this._isNum(m.fi, 0, 500) || !Number.isInteger(m.fi) || !this._HL.includes(m.hl)) return null;
+          return { t: 'mgrHl', fi: m.fi, hl: m.hl };
         }
         case 'reveal': {
           if (!this._isNum(m.upto, 0, 5000) || !Number.isInteger(m.upto)) return null;
@@ -6427,7 +6486,7 @@ const Room = {
           if (mp.fi !== curFi) this._wire(joined.conn, JSON.stringify({ ...mp, silent: true }));
         });
       }
-      ['reveal', 'matchPrep', 'matchPlay', 'view'].forEach(k => { if (this._last[k]) this._wire(joined.conn, JSON.stringify(this._last[k])); });
+      ['reveal', 'matchPrep', 'mgrGo', 'mgrOver', 'mgrSt', 'mgrHl', 'matchPlay', 'view'].forEach(k => { if (this._last[k]) this._wire(joined.conn, JSON.stringify(this._last[k])); });
     }
     this._emit('members', this._pub());
   },
@@ -6494,7 +6553,8 @@ const Room = {
       const m = this.validate(msg, true);
       if (!m) { console.warn('Room.send: invalid message not sent', msg); return false; }
       if (m.t === 'state') { this._lobby = { teams: m.teams, budget: m.budget, settings: m.settings }; m.members = this._pub(); }
-      if (['tour', 'matchPrep', 'matchPlay', 'reveal', 'view'].includes(m.t)) this._last[m.t] = m;
+      if (['tour', 'matchPrep', 'matchPlay', 'reveal', 'view', 'mgrGo', 'mgrOver', 'mgrSt', 'mgrHl'].includes(m.t)) this._last[m.t] = m;
+      if (m.t === 'tour' || m.t === 'mgrGo' || (m.t === 'matchPlay' && !m.silent)) { if (m.t !== 'mgrGo') delete this._last.mgrGo; delete this._last.mgrOver; delete this._last.mgrSt; delete this._last.mgrHl; }
       if (m.t === 'tour') { delete this._last.matchPrep; delete this._last.matchPlay; delete this._last.reveal; delete this._last.view; this._last.matches = {}; }
       if (m.t === 'matchPlay') { delete this._last.matchPrep; (this._last.matches = this._last.matches || {})[m.fi] = m; }
       if (m.t === 'swapSet') { // late joiners replay the match with the in-match impact swap
@@ -6703,7 +6763,7 @@ function buildTour(seed,overs,rounds,list,st,keep){
  // a saved tournament keeps the level and batting engine it was started with (owner 2026-11-28: play 2 matches today, the rest later)
  const level='intl',physicsBat=true,res=runTournament(ok,seed,overs,rounds,{physicsBat});res.physicsBat=physicsBat;res.level=level;res.seed=seed;
  return{seed,overs,rounds,teams:list.map(t=>({name:t.name,ids:t.ids.slice()})),res,ms:res.ms,st:st&&st.length===res.ms.length?st.slice():res.ms.map(()=>'u')}}
-const MPKEYS=['subsA','subsB','swapA','swapB','so','soSet','fi','xiA','xiB','impA','impB','pitch','pband','ptype','mode','tossWinner','batFirst','inj','manual','outA','outB'];
+const MPKEYS=['subsA','subsB','swapA','swapB','so','soSet','fi','xiA','xiB','impA','impB','pitch','pband','ptype','mode','tossWinner','batFirst','inj','manual','outA','outB','mgrLog'];
 const slimMp=()=>{const o={};Object.keys(TOUR.mp||{}).forEach(k=>{const m=TOUR.mp[k],c={};MPKEYS.forEach(x=>{if(m[x]!==undefined)c[x]=m[x]});o[k]=c});return o};
 // Room host: the whole tournament is saved in cricRoomTour1 so it can be resumed later (same seed + same XI choices = same results).
 const saveTour=()=>{if(RM.resuming)return;
@@ -6791,6 +6851,7 @@ function normImp(res){const inns=[res.i1,res.i2,...(res.so||[]).flatMap(r=>[r.in
  return res}
 function fixtureRun(m,ms){const opts={...(m.so&&m.so.A&&m.so.B?{so:{A:{bat:m.so.A.bat.slice(),bowl:m.so.A.bowl},B:{bat:m.so.B.bat.slice(),bowl:m.so.B.bowl}}}:{}),impact:{A:impOpt(m,'A'),B:impOpt(m,'B')}};
  if(Number.isInteger(m.pband)&&m.pband>=0&&PITCH_BANDS[m.pband]&&PITCH_TYPES[m.ptype])opts.pitch={band:m.pband,type:m.ptype};else if(Number.isInteger(m.pitch)&&m.pitch>=0&&m.pitch<=3)opts.pitch=m.pitch;
+ if(m.mgrLog&&m.mgrLog.length)opts.mgr={log:m.mgrLog}; // a match played as manager replays from its decision log
  if(m.batFirst==='A'||m.batFirst==='B'){opts.toss={batFirst:m.batFirst};if(m.tossWinner==='A'||m.tossWinner==='B')opts.toss.winner=m.tossWinner}
  return normImp(playFixture(TOUR.plan,m.fi,{name:ms.sqA.name,p:m.xiA.map(n=>byN[n]).filter(Boolean)},{name:ms.sqB.name,p:m.xiB.map(n=>byN[n]).filter(Boolean)},opts))}
 function clearTossTimers(){if(RM._tossTimer){clearTimeout(RM._tossTimer);RM._tossTimer=null}if(RM._tossTick){clearInterval(RM._tossTick);RM._tossTick=null}}
@@ -6963,6 +7024,7 @@ function launchRoomMatch(useDefaults){
  if(!useDefaults&&(!RM.prep.readyA||!RM.prep.readyB)){BUS.emit('toast',{msg:'Waiting for both owners to be ready',bad:true});return}
  const subsA=RM.prep.readyA&&RM.prep.subsA?RM.prep.subsA.slice():autoSubs(fitIds(ms.sqA),xiA,RM.prep.batFirst==='A'),subsB=RM.prep.readyB&&RM.prep.subsB?RM.prep.subsB.slice():autoSubs(fitIds(ms.sqB),xiB,RM.prep.batFirst==='B');
  const hi=homeInfo(fi),msg={t:'matchPlay',fi,xiA,xiB,impA,impB,subsA,subsB,pitch:-1,pband:hi.human?RM.prep.pband:-1,ptype:hi.human?RM.prep.ptype:'',mode:RM.prep.mode,tossWinner:RM.prep.tossWinner||'',batFirst:RM.prep.batFirst||'',inj:RM.prep.inj!==false};
+ if(RM.prep.mode==='manager'){const g={...msg,t:'mgrGo',hl:(RM.mgr&&RM.mgr.hl)||'all'};if(!Room.send(g)){const v=Room.validate(g,true);if(v)mgrRoomGo(v)}return} // over-by-over duel; matchPlay follows at the end
  if(!Room.send(msg))applyMatchPlay(msg);
 }
 function onGuestXI(from,msg){
@@ -7046,6 +7108,297 @@ function applyImpSet(m){RM.impView=null;if(!TOUR||!TOUR.isRoom||!TOUR.mp||!TOUR.
  const mp={...TOUR.mp[m.fi],impA:m.impA,outA:m.outA,impB:m.impB,outB:m.outB,manual:true},res=fixtureRun(mp,ms);TOUR.mp[m.fi]=mp;TOUR.ms[m.fi]=res;saveTour();
  BUS.emit('hl',{cmd:'matchSet',kind:'imp',fi:m.fi,res})}
 // ===== END manual impact =====
+
+// ===== Manager v1: one over-by-over match (docs/CONTRACT.md "Manager v1") =====
+// State is plain JSON: {v,A:{name,ids},B,overs,seed,pitch,user,log:[],cur:{inn,o}}. The engine decides; this file only replays match() with the log.
+function mgrNew(o){return{v:1,A:{name:o.A.name,ids:[...o.A.ids]},B:{name:o.B.name,ids:[...o.B.ids]},overs:o.overs||20,seed:String(o.seed),pitch:o.pitch||null,user:o.user==='A'||o.user==='B'?o.user:null,log:[],scout:[],cur:{inn:1,o:0}}}
+const mgrTeam=t=>({name:t.name,p:t.ids.map(n=>byN[n]).filter(Boolean)});
+let mgrKey=null,mgrOut=null;
+function mgrRun(s){
+ const key=JSON.stringify([s.A,s.B,s.overs,s.seed,s.pitch,s.log,s.rseed,s.mseed,s.opts]);
+ if(key===mgrKey)return mgrOut;
+ const A=mgrTeam(s.A),B=mgrTeam(s.B);
+ R=rng(s.rseed||s.seed+'|mgr'); // same state => same toss and same match
+ const res=match(A,B,s.overs,false,'Manager',s.mseed||s.seed+'|mgr-ai',{pitch:s.pitch||undefined,...s.opts,mgr:{log:s.log}});
+ res.batA=res.A===A?'A':'B'; // which match() letter bats first
+ mgrKey=key;mgrOut=res;return res;
+}
+const mgrOvOf=e=>parseInt(e.ov,10);
+const mgrBowled=inn=>{let n=0;for(const e of inn.ev)if(e.ov!=null&&e.k!=='IN'&&e.k!=='IMP')n=Math.max(n,mgrOvOf(e)+1);return n};
+function mgrRole(s,res){if(!s.user)return null;const bat1=res.batA,batL=s.cur.inn===1?bat1:bat1==='A'?'B':'A';return batL===s.user?'bat':'bowl'}
+function mgrView(s){
+ const res=mgrRun(s),inn=s.cur.inn===1?res.i1:res.i2,o=s.cur.o,b=inn.ev.filter(e=>e.ov!=null&&mgrOvOf(e)<o);
+ const last=[...b].reverse().find(e=>e.sc),sc=last?last.sc.split('/'):['0','0'];
+ const over=o>=mgrBowled(inn),done=s.cur.inn===2&&over;
+ const score=over?{runs:inn.runs,wk:inn.wk,balls:inn.balls}:{runs:+sc[0],wk:+sc[1],balls:b.filter(e=>e.k!=='IN'&&e.k!=='IMP'&&e.k!=='WD'&&e.k!=='NB').length};
+ return{inn:s.cur.inn,o,role:mgrRole(s,res),score,balls:b,next:(inn.dec||[]).find(d=>d.o===o)||null,done,res:done?res:null};
+}
+function mgrSet(s,c){
+ const role=mgrRole(s,mgrRun(s)),f=role==='bowl'?{bowler:c.bowler,plan:c.plan,area:c.area}:role==='bat'?{aggr:c.aggr}:{};
+ if(!Object.values(f).some(Boolean))return s;
+ const log=s.log.map(e=>({...e}));let e=log.find(x=>x.inn===s.cur.inn&&x.o===s.cur.o&&x.team===s.user);
+ if(!e)log.push(e={inn:s.cur.inn,o:s.cur.o,team:s.user});
+ if(f.bowler)e.bowler=f.bowler;if(f.plan)e.plan={...e.plan,...f.plan};if(f.aggr)e.aggr={...e.aggr,...f.aggr};if(f.area)e.area={...e.area,...f.area};
+ return{...s,log};
+}
+function mgrPlayOver(s){
+ const res=mgrRun(s),inn=s.cur.inn===1?res.i1:res.i2;
+ if(s.cur.o+1<mgrBowled(inn))return{...s,cur:{inn:s.cur.inn,o:s.cur.o+1}};
+ // innings over: show all of it. Inn 1 end => inn 2 over 0; inn 2 end => cursor past the last over (done)
+ return s.cur.inn===1?{...s,cur:{inn:2,o:0}}:{...s,cur:{inn:2,o:mgrBowled(inn)}};
+}
+const MGR_SCOUT_MAX=3;
+// Scouting is information only: it is not part of mgrRun's key and never reaches the engine. Allowed before the first ball only.
+function mgrScout(s,names){
+ if(!s.user||s.cur.inn!==1||s.cur.o!==0)return s;
+ const xi=(s.user==='A'?s.B:s.A).ids,out=[];
+ for(const n of names||[])if(xi.includes(n)&&!out.includes(n)&&out.length<MGR_SCOUT_MAX)out.push(n);
+ return{...s,scout:out};
+}
+function mgrAuto(s){const res=mgrRun(s);return{...s,cur:{inn:2,o:mgrBowled(res.i2)}}}
+// ===== Manager mode in the solo league: one TOUR fixture played over by over =====
+// Same seeds and options as playFixture/fixtureRun, so an EMPTY log gives the simulated result. state.sim = the matchPlay fields of the simulate path.
+function mgrFromFixture(i,o={}){
+ const ms=matchSquads(i);if(!ms||!ms.sqA||!ms.sqB)return null;
+ const{sqA,sqB}=ms,plan=TOUR.plan,fx=plan.fixtures[i],w=o.tossWinner||seededTossWinner(i),bf=o.batFirst||(w==='A'?'B':'A'),xiA=o.xiA||defaultXI(fitIds(sqA)),xiB=o.xiB||defaultXI(fitIds(sqB));
+ const sim={xiA,xiB,impA:o.impA!=null?o.impA:defaultImpact(fitIds(sqA),xiA,bf==='A'),impB:o.impB!=null?o.impB:defaultImpact(fitIds(sqB),xiB,bf==='B'),pitch:-1,tossWinner:w,batFirst:bf}; // as soloAutoPlay
+ for(const k of['subsA','subsB','pitch','pband','ptype','inj'])if(o[k]!==undefined)sim[k]=o[k]; // room duel: the mgrGo prep fields, so the final matchPlay replays this match
+ const pitch=Number.isInteger(sim.pband)&&sim.pband>=0&&PITCH_BANDS[sim.pband]&&PITCH_TYPES[sim.ptype]?{band:sim.pband,type:sim.ptype}:sim.pitch>=0&&sim.pitch<=3?sim.pitch:null; // as fixtureRun
+ let ground=fx.ground||null,home=fx.home?(fx.home===sqA.name?'A':fx.home===sqB.name?'B':null):null; // as playFixture
+ if(!ground&&plan.teams&&plan.teams.some(t=>t.ground)){
+  if(fx.label==='Final'&&typeof GROUNDS!=='undefined'){const nl=GROUNDS.filter(g=>!g.team),rr=rng(plan.seed+'|finalground');ground=nl[Math.floor(rr()*nl.length)].id;home=null}
+  else{const t=plan.teams.find(x=>x.name===sqA.name);ground=t&&t.ground||null;home='A'}
+ }
+ const user=sqA.name===TOUR.mine?'A':sqB.name===TOUR.mine?'B':null;
+ return{...mgrNew({A:{name:sqA.name,ids:xiA},B:{name:sqB.name,ids:xiB},overs:plan.overs,seed:plan.seed,pitch:null,user}),fi:i,sim,rseed:plan.seed+'|fx|'+i,mseed:plan.seed+'|match|'+i,
+  opts:JSON.parse(JSON.stringify({...(ground?{ground,home}:{}),...(plan.opts||{}),...(pitch!=null?{pitch}:{}),toss:{batFirst:bf,winner:w},impact:{A:impOpt(sim,'A'),B:impOpt(sim,'B')}}))};
+}
+// Stores the finished match like the simulate path (applyMatchPlay, silent) and reveals it. Needs the fixtureRun hook (m.mgrLog => opts.mgr) so TOUR.ms[i] holds this match.
+function mgrFinish(s){
+ const i=s.fi;if(!TOUR||!Number.isInteger(i)||TOUR.st[i]!=='u')return false;
+ applyMatchPlay({...s.sim,t:'matchPlay',fi:i,mode:'manager',inj:true,silent:true,mgrLog:s.log});
+ const r=TOUR.ms[i],x=mgrRun(s);if(!r||r.res!==x.res||r.i1.runs!==x.i1.runs||r.i2.runs!==x.i2.runs)console.warn('mgrFinish: stored result differs from the manager match (fixtureRun ignores mgrLog?)');
+ TOUR.st[i]='r';syncRoomKnockouts();if(soloOn())soloAdvance();saveTour();return true;
+}
+
+// ===== Manager views: mgr state -> the objects the live screen and the Tactics panel read (shapes of MGR_STUB and MGR_CAP_SAMPLE) =====
+// Pure: reads mgrRun/mgrView only. No DOM, no engine RNG, no clock. Balls before the cursor only.
+const MGV_LEN={Y:.04,T:.1,F:.24,G:.42,B:.58,S:.8},MGV_LIN={W:-.8,O:-.4,M:0,L:.5}; // engine len/line codes -> stub numbers (0 yorker..1 short, -1 off..+1 leg)
+// Typical Tactics grid cell [line 0 Wide,1 Off,2 Stumps,3 Leg ; len 0 Short..4 Yorker] for each engine PLANS key. Cells are distinct inside pace and inside spin.
+const MGV_CELL={'hard length':[1,1],swing:[1,3],'short-ball plan':[2,0],'yorker plan':[2,4],'wide yorker':[0,4],'wide outside off':[0,2],'slower-ball plan':[2,2],'stump to stump':[2,3],
+ 'tight lines':[2,2],'turn it away':[1,2],"wrong'un plan":[1,1],'flight and tempt':[2,3],darts:[2,1]};
+const MGV_RUNKINDS=['B','4','6','DROP','W','WD'];
+const MGV_LN=['W','O','M','L'],MGV_LC=['S','B','G','F','Y']; // grid line idx 0..3 = Wide,Off,Stumps,Leg ; len idx 0..4 = Short..Yorker
+const mgvCell=k=>MGV_CELL[k]?{line:MGV_CELL[k][0],len:MGV_CELL[k][1]}:{line:1,len:2}; // assistant plan key -> its typical cell
+const mgvToArea=c=>({len:MGV_LC[c.len],line:MGV_LN[c.line]});
+const mgvFromArea=a=>({line:Math.max(0,MGV_LN.indexOf(a.line)),len:Math.max(0,MGV_LC.indexOf(a.len))});
+// Weakness traits (p.wv) -> grid cells (whole row {len} / whole column {line}) and plain hints for the ones with no cell.
+const MGV_WCELL={'short ball':{len:0},bouncers:{len:0},yorkers:{len:4},'wide outside off':{line:0}};
+function mgrWeak(name){
+ const wv=(byN[name]&&byN[name].wv)||[],cells=[],hints=[];
+ for(const w of wv){const c=MGV_WCELL[w];if(c){if(!cells.some(x=>x.len===c.len&&x.line===c.line))cells.push({...c})}else hints.push('Struggles against '+w+'.')}
+ return{cells,hints};
+}
+const mgvOv=b=>Math.floor(b/6)+'.'+b%6;
+const mgvCode=n=>String(n).replace(/[^A-Za-z0-9]/g,'').slice(0,3).toUpperCase();
+const mgvRole=p=>p.keep?'Wicket-keeper':p.bowl>=65&&p.bat<50?'Bowler':p.bowl>=40&&p.bat>=50?'All-rounder':'Batter';
+const mgvOvOf=e=>Math.floor(parseFloat(e.ov));
+// One walk over the visible events: batter, bowler and innings tallies. Runs on a ball = change in the score line (DROP has no r field).
+function mgvWalk(s){
+ const res=mgrRun(s),v=mgrView(s),inn=s.cur.inn===1?res.i1:res.i2,batL=s.cur.inn===1?res.batA:res.batA==='A'?'B':'A',bowlL=batL==='A'?'B':'A';
+ const bt={},bo={},bowOrder=[],ovs={},fow=[],seen=[],runsOf=new Map();let prev=0,wd=0,part={runs:0,balls:0},last=null;
+ for(const e of v.balls){
+  if(e.k==='IN'){seen.push(e.bat);continue}
+  if(!MGV_RUNKINDS.includes(e.k))continue;
+  const rr=+e.sc.split('/')[0],d=rr-prev;prev=rr;runsOf.set(e,d);
+  const B=bo[e.bowl]||(bowOrder.push(e.bowl),bo[e.bowl]={n:e.bowl,b:0,r:0,w:0,m:0});
+  const ok=mgvOvOf(e)+'|'+e.bowl,O=ovs[ok]||(ovs[ok]={b:0,r:0,B});
+  B.r+=d;O.r+=d;part.runs+=d;
+  if(e.k==='WD'){wd+=d;continue}
+  const T=bt[e.bat]||(bt[e.bat]={r:0,b:0,f:0,s:0});
+  T.r+=d;T.b++;B.b++;O.b++;part.balls++;last=e;
+  if(e.k==='4')T.f++;if(e.k==='6')T.s++;
+  if(e.k==='W'){T.out=true;if(e.how!=='ro')B.w++;fow.push(`${e.sc.split('/')[1]}-${rr} (${e.bat}, ${e.ov})`);part={runs:0,balls:0}}
+ }
+ // batters who walk in before the next ball (openers at over 0, a new batter after a last-ball wicket) are at the crease now
+ if(inn&&inn.ev){const lb=v.balls[v.balls.length-1];for(let i=lb?inn.ev.indexOf(lb)+1:0;i<inn.ev.length&&(inn.ev[i].k==='IN'||inn.ev[i].k==='IMP');i++)if(inn.ev[i].k==='IN'&&!seen.includes(inn.ev[i].bat))seen.push(inn.ev[i].bat)}
+ for(const k in ovs)if(ovs[k].b===6&&ovs[k].r===0)ovs[k].B.m++;
+ const crease=seen.filter(n=>!(bt[n]&&bt[n].out));
+ // ev.ns = the non-striker after the ball. At an over boundary the ends swap, so that player now faces.
+ const strikerName=last&&last.k!=='W'&&crease.length>1?last.ns:null;
+ return{res,v,inn,batL,bowlL,bt,bo,bowOrder,fow,seen,wd,part,last,crease,strikerName,runsOf};
+}
+// the five the engine lets bowl (top five by bowl, specialist keeper out) plus anyone who has bowled
+const mgvBowlers=(w,s)=>{
+ const t=mgrTeam(s[w.bowlL]).p,sk=t.filter(p=>p.keep).sort((a,b)=>b.fd-a.fd)[0],pool=[...t].filter(p=>p!==sk).sort((a,b)=>b.bowl-a.bowl).slice(0,5);
+ for(const n of w.bowOrder)if(!pool.some(p=>p.n===n)&&byN[n])pool.push(byN[n]);return pool};
+function mgvWin(w){
+ if(w.v.inn!==2)return null; // innings 1: no honest estimate without a par model, so null
+ const bat=w.v.score,need=w.res.i1.runs+1-bat.runs,left=w.totalBalls-bat.balls;
+ if(need<=0)return 99;if(bat.wk>=10||left<=0)return 1;
+ const rrr=need*6/left,cap=9.5*Math.sqrt((10-bat.wk)/10)+1; // runs per over a side with this many wickets in hand can sustain
+ return Math.max(1,Math.min(99,Math.round(100/(1+Math.exp(.9*(rrr-cap))))))}
+function mgrToLive(s){
+ const w=mgvWalk(s);w.totalBalls=s.overs*6;
+ const {res,v,inn,bt,bo}=w,sc=v.score,o=s.cur.o;
+ const card=inn.bs.map(p=>{if(!w.seen.includes(p.n))return{n:p.n};const t=bt[p.n]||{r:0,b:0,f:0,s:0},r={n:p.n,r:t.r,b:t.b,f:t.f,s:t.s};
+  if(t.out)r.out=p.out;else if(p.n===w.strikerName)r.strike=true;return r});
+ const bowlers=w.bowOrder.map(n=>({n,o:mgvOv(bo[n].b),m:bo[n].m,r:bo[n].r,w:bo[n].w,now:!!w.last&&w.last.bowl===n}));
+ const cr={B:'ball',4:'four',6:'six',W:'wkt',DROP:'chance',50:'mile',100:'mile',WD:'ball'};
+ const txt=e=>e.k==='WD'?`${e.bowl}, ${e.dl}. Wide.`:comm(e);
+ const evs=v.balls.filter(e=>e.k in cr);
+ const row=e=>{const wide=e.k==='WD',d=w.runsOf.get(e),r={ov:e.ov,line:wide?(e.ln==='L'?.9:-.9):MGV_LIN[e.ln]!=null?MGV_LIN[e.ln]:0,len:MGV_LEN[e.len]!=null?MGV_LEN[e.len]:.42,
+  res:e.k==='W'?'W':wide?'Wd':String(d),txt:txt(e)};if(e.atgt)r.tgt={line:MGV_LIN[e.atgt.line]!=null?MGV_LIN[e.atgt.line]:0,len:MGV_LEN[e.atgt.len]!=null?MGV_LEN[e.atgt.len]:.42};return r};
+ const balls=evs.filter(e=>w.runsOf.has(e)&&mgvOvOf(e)>=o-2).map(row); // last two overs, oldest first
+ const comms=evs.slice(-60).reverse().map(e=>{const kind=cr[e.k];return{ov:e.ov,k:kind==='chance'?'chance':kind==='ball'||kind==='mile'?'':kind,kind,t:txt(e)}});
+ const pc=res.cond&&res.cond.pitch,g=res.cond&&res.cond.ground;
+ return{
+  spectator:!s.user,format:s.overs===20?'T20':s.overs===50?'ODI':s.overs+' overs',
+  ground:g?(g.n||g.name||String(g)):'Neutral ground',
+  pitch:{band:pc&&PITCH_BANDS[pc.band]?PITCH_BANDS[pc.band].n:'',type:pc&&PITCH_TYPES[pc.type]?PITCH_TYPES[pc.type].n:''},
+  me:{club:s.user?s[s.user].name:s[w.batL].name,side:v.role||'bat'},
+  bat:{name:s[w.batL].name,code:mgvCode(s[w.batL].name),runs:sc.runs,wkts:sc.wk,balls:sc.balls},
+  bowl:{name:s[w.bowlL].name,code:mgvCode(s[w.bowlL].name)},
+  target:s.cur.inn===2?res.i1.runs+1:0,totalBalls:s.overs*6,win:mgvWin(w),
+  batters:card,bowlers,extras:{wd:w.wd,nb:0,lb:0},fow:w.fow,partnership:w.part,
+  bowlXI:mgrTeam(s[w.bowlL]).p.map(p=>p.n),
+  balls,comm:comms};
+}
+function mgrToCap(s){
+ const w=mgvWalk(s),{v,bo}=w,nx=v.next,role=v.role||'bowl',cap=Math.ceil(s.overs/5);
+ const pick=nx&&!v.done?nx.bowler:'',lastB=w.last?w.last.bowl:null;
+ const bowlers=mgvBowlers(w,s).map(p=>{const b=bo[p.n]||{b:0,r:0,w:0},ob=b.b/6;
+  const r={id:p.n,n:p.n,kind:p.sp?'Spin':'Pace',o:mgvOv(b.b),r:b.r,w:b.w,st:Math.max(10,Math.round(100-20*ob)),quota:Math.max(0,cap-Math.ceil(ob-.001))}; // st is an estimate from overs bowled: the engine has no stamina
+  if(p.n===lastB)r.last=true;return r});
+ const sc=s.scout||[],at=w.crease.map(n=>{const p=byN[n],t=w.bt[n]||{r:0,b:0};return{id:n,n,hand:p&&p.lh?'L':'R',r:t.r,b:t.b,weak:sc.includes(n)?mgrWeak(n):null}});
+ const opp=s.user?(s.user==='A'?s.B:s.A).ids:[];
+ const plan={};
+ for(const a of at)plan[a.id]=nx&&nx.area&&nx.area[a.id]?mgvFromArea(nx.area[a.id]):mgvCell(nx&&nx.plan?nx.plan[a.id]:''); // area if set, else the assistant's typical cell
+ return{over:s.cur.o+1,room:{other:'',otherReady:false}, // room: not wired, rooms are handled by the room flow
+  auto:false,ready:false,side:role,
+  bowl:{pick,field:'balanced', // field: not wired, the engine sets its own field
+   bowlers,atCrease:at,plan},
+  bat:{atCrease:at.map(a=>({...a,strike:a.n===w.strikerName,agg:((nx&&nx.aggr&&nx.aggr[a.id])||0)+2})),
+   yet:w.inn.bs.filter(p=>!w.seen.includes(p.n)).map(p=>({id:p.n,n:p.n,role:mgvRole(byN[p.n]||{})})),
+   needNext:false,next:null},
+  scoutable:s.cur.inn===1&&s.cur.o===0?opp.map(n=>({id:n,n,scouted:sc.includes(n)})):[],scoutLeft:s.cur.inn===1&&s.cur.o===0?Math.max(0,MGR_SCOUT_MAX-sc.length):0} // scouting only before the first ball (mgrScout locks it after); // next batter: not wired, the engine picks the order
+}
+// Panel choices -> {bowler, area, aggr}. area/aggr are sent only when they differ from the default shown or are already in the engine's own choice for this over.
+// NOTE: mgrSet must be extended to store `area` in the log entry (it handles bowler/plan/aggr today).
+function mgrFromCap(s,c){
+ const nx=mgrView(s).next,base=mgrToCap(s),out={};
+ if(c.bowl.pick)out.bowler=c.bowl.pick;
+ const area={};for(const id of Object.keys(c.bowl.plan||{})){const cell=c.bowl.plan[id],b0=base.bowl.plan[id];
+  if(cell&&((nx&&nx.area&&nx.area[id])||!b0||cell.line!==b0.line||cell.len!==b0.len))area[id]=mgvToArea(cell)}
+ if(Object.keys(area).length)out.area=area;
+ const aggr={};for(const a of c.bat.atCrease||[]){const v=a.agg-2;if(v!==0||(nx&&nx.aggr&&a.id in nx.aggr))aggr[a.id]=v}
+ if(Object.keys(aggr).length)out.aggr=aggr;
+ return out;
+}
+
+// Model: Manager Office data. mgrOffice() returns the same shape as MGR_STUB2 (ui/screens/mgr_stub2.js), built from the single-player career TOUR.
+// DOM-free, no RNG, no clock. The game has no calendar, so next.when is the fixture label (next.noCalendar=true) and season.year is a fixed sample.
+// out.sample lists the fields that are NOT backed by career data. out.noTour=true when there is no career (all fields empty).
+const MGO_FMT={5:'T5',10:'T10',20:'T20',50:'ODI'},MGO_ORD=['First','Second','Third','Fourth','Fifth','Sixth','Seventh','Eighth','Ninth','Tenth'];
+const mgoOrd=n=>MGO_ORD[n-1]||n+'th';
+const mgoCode=n=>{const w=n.split(' ');return(w.length>2?w.map(x=>x[0]).join(''):n.replace(/ /g,'').slice(0,3)).toUpperCase()};
+const mgoForm=(name,idxs)=>{const r=[];idxs.forEach(i=>{const m=TOUR.ms[i];if(m.A.name!==name&&m.B.name!==name)return;r.push(!m.win?'T':m.win.name===name?'W':'L')});return r.slice(-5)};
+// board confidence 5..95 from table position and last-five form (50 before any match)
+function mgoConf(me,idxs){const tb=tableFrom(idxs),row=tb.find(r=>r.n===me);if(!row||!row.P)return 50;
+ const pos=tb.indexOf(row),f=mgoForm(me,idxs).reduce((a,x)=>a+(x==='W'?1:x==='L'?-1:0),0);
+ return Math.max(5,Math.min(95,Math.round(30+50*(tb.length-1-pos)/Math.max(1,tb.length-1)+4*f)))}
+function mgoRole(p,rank){if(p.keep)return'Wicketkeeper';if(p.bowl>=60&&p.bat>=50)return'All-rounder';if(p.bowl>=60)return p.sp?'Spin bowler':'Pace bowler';return p.sgb==='finisher'?'Finisher':rank<2?'Opener':rank<4?'Top order':'Middle order'}
+function mgrOffice(){
+ const none={club:{name:'',code:'',ground:''},season:{year:2027,round:0,rounds:0,position:0,teams:0,points:0},
+  next:{opp:'',oppCode:'',venue:'',home:false,when:'',format:'',pitch:'',pitchType:'',form:[],oppForm:[]},
+  board:{confidence:0,trend:0,note:''},objectives:[],inbox:[],squad:[],noTour:true,sample:[]};
+ if(!soloOn())return none;
+ const me=TOUR.mine,teams=TOUR.teams.length,nl=nLeague(),li=leagueRev(),rev=revIdx(),mine=i=>TOUR.ms[i].A.name===me||TOUR.ms[i].B.name===me;
+ const myLeague=[];for(let i=0;i<nl;i++)if(mine(i))myLeague.push(i);
+ const myPlayed=li.filter(mine),played=myPlayed.length,tb=tableFrom(li),row=tb.find(r=>r.n===me),position=played?tb.indexOf(row)+1:1;
+ const hi=myLeague.find(i=>homeOf(i)===me),hg=hi==null?null:gInfo(hi);
+ const ni=TOUR.st.findIndex((s,i)=>s==='u'&&known(i)&&mine(i));
+ let next={opp:'',oppCode:'',venue:'',home:false,when:'',format:MGO_FMT[TOUR.overs]||'T20',pitch:'',pitchType:'',form:mgoForm(me,rev),oppForm:[]},opp='';
+ if(ni>=0){const m=TOUR.ms[ni],g=gInfo(ni);opp=m.A.name===me?m.B.name:m.A.name;
+  next={...next,opp,oppCode:mgoCode(opp),venue:g?g.n:'',home:homeOf(ni)===me,when:m.label,noCalendar:true,
+   pitch:g?PITCH_TYPES[g.usual.type].n:'',pitchType:g?'Usually '+PITCH_BANDS[g.usual.band].n+' runs':'',oppForm:mgoForm(opp,rev)}}
+ const conf=mgoConf(me,li),prev=played>1?mgoConf(me,li.filter(i=>i!==myPlayed[played-1])):50;
+ const A=agg(),k=Math.floor(teams/2)>=4?4:Math.max(1,Math.floor(teams/2)),W=row?row.W:0,target=Math.floor(myLeague.length/2)+1,done=W>=target;
+ const objectives=[
+  {id:'playoffs',title:'Reach the play-offs',stat:played?mgoOrd(position)+' on '+row.pts+' points. The top '+k+' qualify.':'The top '+k+' of '+teams+' clubs qualify.',pct:Math.round(100*(teams-position+1)/teams),status:position<=k?'on':'risk',due:'Round '+myLeague.length,must:true},
+  {id:'wins',title:'Win '+target+' of '+myLeague.length+' matches',stat:W+' won from '+played+' played.',pct:Math.min(100,Math.round(100*W/target)),status:done?'done':!played||W/played>=target/myLeague.length?'on':'behind',due:'Round '+myLeague.length,must:true}];
+ const last=myPlayed.length?TOUR.ms[myPlayed[played-1]]:null,inbox=[];
+ if(last){const o=last.A.name===me?last.B.name:last.A.name,res=!last.win?'Tied with':last.win.name===me?'Won against':'Lost to';
+  inbox.push({id:'res'+myPlayed[played-1],from:'board',who:'Board',subj:res+' '+o,age:'Round '+played,unread:true,
+   body:[(last.res||(last.i1.team+' '+last.i1.runs+'/'+last.i1.wk+', '+last.i2.team+' '+last.i2.runs+'/'+last.i2.wk))+'.',played+' played. You are '+mgoOrd(position).toLowerCase()+' on '+row.pts+' points.'],act:{label:'Open objectives',to:'mgr-board'}})}
+ if(opp){const orow=tb.find(r=>r.n===opp),ob=[...A.bat.values()].filter(b=>b.team===opp).sort((a,b)=>b.runs-a.runs||a.n.localeCompare(b.n))[0],of=mgoForm(opp,rev);
+  const body=[opp+(orow&&orow.P?' have '+orow.pts+' points from '+orow.P+' matches.':' have not played yet.')+(of.length?' Their last '+of.length+': '+of.join(' ')+'.':'')];
+  if(ob)body.push('Their top scorer is '+ob.n+' with '+ob.runs+' runs.');
+  inbox.push({id:'nx'+ni,from:'scout',who:'Chief scout',subj:'Next up: '+opp,age:'Now',unread:!last,body})}
+ const mb=[...A.bat.values()].filter(b=>b.team===me).sort((a,b)=>b.runs-a.runs||a.n.localeCompare(b.n))[0];
+ if(mb)inbox.push({id:'top',from:'media',who:'Press office',subj:mb.n+' leads your batters',age:'Round '+played,unread:false,body:[mb.n+' has '+mb.runs+' runs in '+mb.inns+' innings, with '+mb.s6+' sixes.']});
+ const sq=TOUR.squads.find(q=>q.name===me),out=sq?sq.ids.filter(n=>injLeft(n)>0):[];
+ out.forEach(n=>inbox.push({id:'inj'+n,from:'physio',who:'Physio',subj:n+' is injured',age:'Latest',unread:true,body:[n+' is out for '+injLeft(n)+' more match'+(injLeft(n)>1?'es':'')+'.'],act:{label:'Open squad',to:'mgr-squad'}}));
+ const bats=sq?sq.ids.filter(n=>!byN[n].keep&&!(byN[n].bowl>=60)).slice(0,4):[];
+ const squad=sq?sq.ids.map(n=>{const p=byN[n];return{n,role:mgoRole(p,bats.indexOf(n)),age:0,form:Math.round(Math.max(p.bat,p.bowl)),fitness:injLeft(n)>0?0:100,morale:'Good',contract:{until:0,wage:0}}}):[];
+ return{club:{name:me,code:mgoCode(me),ground:hg?hg.n:''},season:{year:2027,round:played,rounds:myLeague.length,position,teams,points:row?row.pts:0},next,
+  board:{confidence:conf,trend:conf-prev,note:conf>=70?'The board backs you.':conf>=45?'The board is watching the results.':'The board is worried about the results.'},
+  objectives,inbox,squad,noCalendar:true,sample:['season.year','squad.age','squad.morale','squad.contract','squad.form (skill rating, not form)']}}
+
+// Model: online manager duel (docs/CONTRACT.md "Online manager duel"). DOM-free.
+// The host owns the log. Each captain sends a choice for the current over (mgrPlan) and READY; the host plays the over
+// when both are ready (or on Force start) and sends the full log (mgrOver). Every client replays mgrRun with that log.
+// RM.mgr = {fi, st (mgr state, st.user = my side), side:'A'|'B'|null, ready:{A,B}, pend:{A,B}, hl}. Plans stay on the host until the over is played.
+const MGR_HL=['all','key','four6','wkt','chance'];
+const mgrSent=(m,fn)=>{if(!Room.send(m)){const v=Room.validate(m,true);if(v)fn(v)}}; // not connected: apply locally (as launchRoomMatch)
+const mgrCurOk=(m)=>!!RM.mgr&&m.fi===RM.mgr.fi&&!mgrView(RM.mgr.st).done;
+function mgrRoomGo(m){
+ const st=mgrFromFixture(m.fi,m),ms=matchSquads(m.fi);if(!st||!ms)return;
+ const side=isMyRoomSquad(ms.sqA)?'A':isMyRoomSquad(ms.sqB)?'B':null;st.user=side;
+ RM.mgr={fi:m.fi,st,side,ready:{A:false,B:false},pend:{A:null,B:null},hl:MGR_HL.includes(m.hl)?m.hl:'all'};BUS.emit('changed');
+}
+// host: side X's entry for the current over, checked by mgrSet (role and field filter); null = assistant
+function mgrPendOf(side,e){const st=RM.mgr.st,t=mgrSet({...st,user:side},e||{});return t.log.find(x=>x.inn===st.cur.inn&&x.o===st.cur.o&&x.team===side)||null}
+const mgrSeated=side=>{const ms=matchSquads(RM.mgr.fi);return!!ms&&!!seatId(side==='A'?ms.sqA:ms.sqB)}; // a side with no captain in the room is always ready
+function mgrSendSt(){const M=RM.mgr;mgrSent({t:'mgrSt',fi:M.fi,inn:M.st.cur.inn,o:M.st.cur.o,readyA:!!M.ready.A,readyB:!!M.ready.B},onMgrSt)}
+function mgrHostTake(side,e,ready){
+ const M=RM.mgr;if(e!==undefined)M.pend[side]=e?mgrPendOf(side,e):null;M.ready[side]=ready===true;
+ if(['A','B'].every(x=>M.ready[x]||!mgrSeated(x)))mgrRoomPlayOver();else{mgrSendSt();BUS.emit('changed')}
+}
+// my choice for the current over (entry as mgrSet takes it: {bowler,plan,area} or {aggr}); ready true|false
+function mgrRoomPlan(entry,ready){
+ const M=RM.mgr;if(!M||!M.side||mgrView(M.st).done)return;
+ if(isHost())return mgrHostTake(M.side,entry,ready);
+ if(entry!==undefined)M.pend[M.side]=entry?mgrPendOf(M.side,entry):null;M.ready[M.side]=ready===true;
+ Room.send({t:'mgrPlan',fi:M.fi,inn:M.st.cur.inn,o:M.st.cur.o,e:M.pend[M.side]?(({inn,o,team,...r})=>r)(M.pend[M.side]):null,ready:ready===true});BUS.emit('changed');
+}
+function onMgrPlan(from,m){
+ if(!isHost()||!mgrCurOk(m))return;const st=RM.mgr.st;if(m.inn!==st.cur.inn||m.o!==st.cur.o)return; // stale over
+ const ms=matchSquads(m.fi);if(!ms)return;const side=ms.sqA&&seatId(ms.sqA)===from?'A':ms.sqB&&seatId(ms.sqB)===from?'B':null;if(!side)return;
+ mgrHostTake(side,m.e,m.ready);
+}
+function mgrRoomForce(){if(isHost()&&RM.mgr&&!mgrView(RM.mgr.st).done)mgrRoomPlayOver()}
+// host: add the pending entries to the log, send it, then the next over's status or the final matchPlay
+function mgrRoomPlayOver(){
+ const M=RM.mgr,log=M.st.log.slice();
+ for(const x of ['A','B'])if(M.pend[x]&&log.length<120)log.push(M.pend[x]); // shortcut: Room._mgrLog caps at 120 entries; past that the assistant decides (only long 50-over duels)
+ mgrSent({t:'mgrOver',fi:M.fi,log},onMgrOver);
+ if(!RM.mgr||RM.mgr!==M)return;
+ if(mgrView(M.st).done){const mp={...M.st.sim,t:'matchPlay',fi:M.fi,mode:'manager',inj:M.st.sim.inj!==false,mgrLog:M.st.log};mgrSent(mp,applyMatchPlay)}
+ else mgrSendSt();
+}
+function onMgrOver(m){
+ const M=RM.mgr;if(!mgrCurOk(m)||!Array.isArray(m.log))return;
+ M.st=mgrPlayOver({...M.st,log:m.log.map(e=>({...e}))});M.ready={A:false,B:false};M.pend={A:null,B:null};BUS.emit('changed');
+}
+function onMgrSt(m){
+ const M=RM.mgr;if(!M||m.fi!==M.fi)return;
+ // catch up (rejoin): the host's cursor is ahead, so replay overs with the log already received
+ for(let i=0;i<200&&(M.st.cur.inn<m.inn||(M.st.cur.inn===m.inn&&M.st.cur.o<m.o))&&!mgrView(M.st).done;i++)M.st=mgrPlayOver(M.st);
+ if(M.st.cur.inn===m.inn&&M.st.cur.o===m.o)M.ready={A:m.readyA===true,B:m.readyB===true};BUS.emit('changed');
+}
+function onMgrHl(m){if(RM.mgr&&m.fi===RM.mgr.fi&&MGR_HL.includes(m.hl)){RM.mgr.hl=m.hl;BUS.emit('changed')}}
+function mgrRoomHl(hl){if(isHost()&&RM.mgr&&MGR_HL.includes(hl))mgrSent({t:'mgrHl',fi:RM.mgr.fi,hl},onMgrHl)}
 
 {  // ui.js runs in its own inner block so names added to data.js/engine.js later cannot collide with it
 // CREASE KINGS interface. Shares the data.js + engine.js + room.js block scope.
@@ -8119,6 +8472,11 @@ function onRoomMsg(m,from){
   else if(m.t==='impSet')applyImpSet(m);
   else if(m.t==='matchPrep'){if(!isHost()){RM.prep={fi:m.fi,pitch:m.pitch,pband:m.pband==null?-1:m.pband,ptype:m.ptype||'',pready:!!m.pready,mode:m.mode,phase:m.phase||'setup',tossWinner:m.tossWinner||'',tossChoice:m.tossChoice||'',batFirst:m.batFirst||'',tossDeadline:m.tossDeadline||0,readyA:m.readyA,readyB:m.readyB,inj:m.inj!==false};if(S.page==='xi')refresh();else syncTossTick();BUS.emit('changed')}}
   else if(m.t==='matchPlay')applyMatchPlay(m);
+  else if(m.t==='mgrGo')mgrRoomGo(m);
+  else if(m.t==='mgrPlan'){if(isHost())onMgrPlan(from,m)}
+  else if(m.t==='mgrSt')onMgrSt(m);
+  else if(m.t==='mgrOver')onMgrOver(m);
+  else if(m.t==='mgrHl')onMgrHl(m);
   else if(m.t==='reveal'){if(!isHost())applyReveal(m.upto)}
   else if(m.t==='view')applyView(m);
   else if(m.t==='react')floatReaction(m.emoji,m.from||'Guest')}
@@ -9096,7 +9454,7 @@ function makeTitleScreen(lib,fx,kit,sh){
     ${window.CricketGL&&window.CricketGL.supported?null:html`<p class="ti-note">3D highlights need WebGL. The simulator still works.</p>`}
    </main></div>`}}
 
-// New UI: mode select. Four cards (Single player, Multiplayer, and two locked), plus a Continue card on top when a save exists.
+// New UI: mode select. Cards (Manager mode, Multiplayer, Auction locked), plus a Continue card on top when a save exists.
 function makeModesScreen(lib,fx,kit,sh){
  const {html,useState,useEffect,useRef,useMemo}=lib;
  const {Button,Badge,Crest,Icon,Sheet}=kit;
@@ -9131,23 +9489,23 @@ function makeModesScreen(lib,fx,kit,sh){
   const contRef=useRef();fx.usePointerFx(contRef,{tilt:2,glow:true,magnet:0});
 
   const openCareer=()=>{
-   if(!soloOn()&&!loadCareer()){setErr('This saved career could not be opened.');return}
-   sh.nav('hub')};
+   if(!soloOn()&&!loadCareer()){setErr('This saved season could not be opened.');return}
+   sh.nav('mgr-office')};
   const single=()=>{
    if(career){setAsk(true);return}
    sh.nav('setup')};
   const fresh=()=>{setAsk(false);sh.nav('setup')};
   const toLobby=intent=>sh.nav('lobby',{intent});
   // the new-career question is a Sheet, drawn by the shell beside the scroller
-  useEffect(()=>{sh.setOverlay(html`<${Sheet} open=${ask} onClose=${()=>setAsk(false)} label="Start a new career" testId="new-career-sheet">
-    <h2 class="m-ask-t">Start a new career?</h2>
-    <p class="m-ask-p">You set up a new league and pick your club. When you start it, your saved career with ${career?career.club:''} is deleted.</p>
-    <div class="m-ask-a"><${Button} kind="danger" testId="new-career-yes" onClick=${fresh}>New career<//><${Button} kind="ghost" onClick=${()=>setAsk(false)}>Keep my career<//></div><//>`)},[ask]);
+  useEffect(()=>{sh.setOverlay(html`<${Sheet} open=${ask} onClose=${()=>setAsk(false)} label="Start a new season" testId="new-career-sheet">
+    <h2 class="m-ask-t">Start a new season?</h2>
+    <p class="m-ask-p">You set up a new league and pick your club. When you start it, your saved season with ${career?career.club:''} is deleted.</p>
+    <div class="m-ask-a"><${Button} kind="danger" testId="new-career-yes" onClick=${fresh}>New season<//><${Button} kind="ghost" onClick=${()=>setAsk(false)}>Keep my season<//></div><//>`)},[ask]);
   useEffect(()=>()=>sh.setOverlay(null),[]);
 
   // Continue card: the career first; a saved room tournament when there is no career
-  const cont=career?{kind:'Continue career',big:career.club,line:career.done?'Season complete':'Match '+career.n+' of '+career.m,
-    label:'Continue career: '+career.club+', '+(career.done?'season complete':'match '+career.n+' of '+career.m),frac:(career.n-(career.done?0:1))/career.m,go:openCareer,crest:career.club}
+  const cont=career?{kind:'Continue season',big:career.club,line:career.done?'Season complete':'Match '+career.n+' of '+career.m,
+    label:'Continue season: '+career.club+', '+(career.done?'season complete':'match '+career.n+' of '+career.m),frac:(career.n-(career.done?0:1))/career.m,go:openCareer,crest:career.club}
    :room?{kind:'Resume room tournament',big:room.played+' of '+room.total+' played',line:room.teams.length+' squads · '+room.overs+' overs',
     label:'Resume room tournament ('+room.played+' of '+room.total+' played)',frac:room.played/room.total,go:()=>toLobby('resume')}:null;
 
@@ -9164,8 +9522,8 @@ function makeModesScreen(lib,fx,kit,sh){
    ${err?html`<p class="m-note m-bad" role="status">${err}</p>`:null}
 
    <div class="m-grid">
-    <${ModeButton} testId="mode-single" idx=${0} onClick=${single} name="Single player" sub="Career" captains=${1}
-     desc=${'Set up a league of 4 to 10 clubs and captain one. Pick your XI for each match. Win the final.'} cta=${career?'New career':'Start career'}/>
+    <${ModeButton} testId="mode-manager" idx=${0} onClick=${single} name="Manager mode" sub="Season" captains=${1}
+     desc=${'Run a club through a league. Play your matches over by over as captain, or simulate them.'} cta='New season'/>
     <section class="m-card" style=${{'--i':1}} data-test="mode-multi"><${Face} name="Multiplayer" sub="Host or join a room" captains=${2}
       desc="Friends join with a code. Each captain brings a squad of 15 to 25 players.">
       <span class="m-acts"><${Button} kind="primary" testId="mode-multi-host" disabled=${!online} onClick=${()=>toLobby('host')}>Host room<//>
@@ -9174,8 +9532,6 @@ function makeModesScreen(lib,fx,kit,sh){
       ${online?null:html`<span class="m-note">Rooms need the multiplayer library. Check your connection and reload.</span>`}<//></section>
     <div class="m-side">
      <${Locked} testId="mode-auction" idx=${2} name="Auction" desc="Bid for your squad against your friends."/>
-     <${ModeButton} testId="mode-manager" idx=${3} onClick=${()=>sh.nav('mgr-office')} name="Manager mode" sub="Preview" captains=${1}
-      desc="Set the bowler, the field and the batting plan over by over. Sample data for now." cta="Look inside"/>
     </div>
    </div>
 
@@ -9943,8 +10299,8 @@ function makeSettingsScreen(lib,fx,kit,sh){
 
  // what each question says and does (same model calls as the old confirm boxes)
  const ASK={
-  career:{t:'Start a new career?',p:'You get a new random club and a new league. Your saved career is deleted from this device.',ok:'New career',
-   run:()=>{newCareer();say('New career: you now captain '+TOUR.mine);sh.nav('hub')}},
+  career:{t:'Start a new season?',p:'You get a new random club and a new league. Your saved season is deleted from this device.',ok:'New season',
+   run:()=>{newCareer();say('New season: you now manage '+TOUR.mine);sh.nav('mgr-office')}},
   tour:{t:'Reset the tournament?',p:'The current tournament and every revealed result are deleted from this device.',ok:'Reset tournament',
    run:()=>{BUS.emit('closeHL');TOUR=null;try{localStorage.removeItem('cricTour3')}catch(e){console.warn('tournament not removed',e)}S.cm=null;say('Tournament reset');sh.nav('modes')}},
   squads:{t:'Make new squads?',p:'Your squads are replaced by four new auto-filled squads.',ok:'New squads',
@@ -9996,7 +10352,7 @@ function makeSettingsScreen(lib,fx,kit,sh){
     <${Card} title="Saved data" testId="set-data">
      <p class="s6-note">Saved on this device: squads, budget, your tournament and which results you have revealed. Nothing leaves your device.</p>
      <div class="s6-acts">
-      ${solo?html`<${Button} kind="danger" testId="set-new-career" onClick=${()=>setAsk('career')}>New career<//>`
+      ${solo?html`<${Button} kind="danger" testId="set-new-career" onClick=${()=>setAsk('career')}>New season<//>`
        :TOUR?html`<${Button} kind="danger" testId="set-reset-tour" onClick=${()=>setAsk('tour')}>Reset tournament<//>`:null}
       ${cl?html`<${Button} kind="danger" testId="set-reset-squads" onClick=${()=>setAsk('squads')}>New squads<//>`:null}
      </div>
@@ -10010,7 +10366,7 @@ function makeSettingsScreen(lib,fx,kit,sh){
      <label class="s6-lab" for="set-code-in">Import a code</label>
      <textarea id="set-code-in" class="s6-ta" rows="3" data-test="set-code-in" placeholder="Paste a squad share code" value=${imp} onInput=${e=>setImp(e.target.value)}></textarea>
      <div class="s6-acts"><${Button} kind="ghost" testId="set-import" onClick=${doImport}>Import teams<//><span class="s6-msg" role="status" aria-live="polite" data-test="set-import-msg">${impMsg}</span></div>`
-      :html`<p class="s6-note s6-sub">Share codes work on the classic squad list. They are not used in a career or a room.</p>`}
+      :html`<p class="s6-note s6-sub">Share codes work on the classic squad list. They are not used in a season or a room.</p>`}
      <div class="s6-acts s6-sep"><${Button} kind="ghost" testId="set-classic-open" onClick=${classic}>Open classic screens<//></div>
     <//>
    </div></main>`}}
@@ -10497,7 +10853,7 @@ function makeFixturesScreen(lib,fx,kit,sh){
    ${!done.length&&!todo.length?html`<p class="fx-note">No matches for your club yet.</p>`:null}
   </main>`}}
 
-// New UI: Career Setup. Opens when the player taps Career and no career is saved.
+// New UI: Career Setup. Opens from Manager mode when no season is saved.
 // Choices: league size, rounds, overs, the dealt squads (seed) and your club. "Start career" calls newCareer(opts) (model/career.js).
 // The styles live in this file (one <style> tag, added once) because the build has no setup.css yet.
 function makeSetupScreen(lib,fx,kit,sh){
@@ -10593,10 +10949,10 @@ function makeSetupScreen(lib,fx,kit,sh){
     <${Button} kind="primary" testId="setup-pick-sheet" onClick=${()=>{setMine(viewed.name);setView(null)}}>Pick this club<//>`:null}<//>`)},[view,viewed&&viewed.name,sq]);
   useEffect(()=>()=>{sh.setOverlay(null);sh.setClub(null)},[]);
 
-  const start=()=>{if(!ready)return;newCareer({seed:clean,n,mine:club||undefined,rounds:dbl?'double':'single',overs});sh.nav('hub')};
+  const start=()=>{if(!ready)return;newCareer({seed:clean,n,mine:club||undefined,rounds:dbl?'double':'single',overs});sh.nav('mgr-office')};
 
   return html`<main class="su-wrap" data-test="page-setup">
-   <header class="m-head"><div><p class="su-eye">Career</p><h1 class="m-title">Set up your career</h1>
+   <header class="m-head"><div><p class="su-eye">Manager</p><h1 class="m-title">Set up your season</h1>
      <p class="su-lead">Choose the league, then your club.</p></div>
     <button type="button" class="m-back" data-test="setup-back" onClick=${()=>sh.nav('modes')}>Back</button></header>
 
@@ -10629,7 +10985,7 @@ function makeSetupScreen(lib,fx,kit,sh){
    <div class="su-bar" data-test="setup-bar">
     <div class="su-sum" aria-live="polite"><span class="su-big" data-test="setup-total"><${Counter} value=${c.total}/> matches</span>
      <span class="su-sub" data-test="setup-sub">${n} clubs, ${dbl?'home and away':'single round'}: ${c.league} league and ${c.ko} play-off. You play ${c.yours} league games.</span></div>
-    <${Button} kind="primary" size="l" testId="setup-start" disabled=${!ready} onClick=${start}>Start career<//>
+    <${Button} kind="primary" size="l" testId="setup-start" disabled=${!ready} onClick=${start}>Start season<//>
    </div>
   </main>`}}
 
@@ -10681,18 +11037,19 @@ const MGR_STUB={
 };
 window.__mgrStub=MGR_STUB;   // test hook: the e2e test clones it to try hostile names and the spectator flag
 
-// New UI: Manager mode, live match screen (preview). Reads MGR_STUB (mgr_stub.js) or params.stub; no engine calls, no RNG.
+// New UI: Manager mode, live match screen. With the engine present it plays a real over-by-over match vs the computer (model: app/model/mgr.js). MgrStub (MGR_STUB, mgr_stub.js) is the sample-data fallback and the e2e fixture path (params.stub). No RNG here.
 // Layout: top bar (score, rates, win chance, pitch, ground), left scorecard + commentary + ball tracker, right captain slot
 // (data-test="mgr-captain-slot", holds the Tactics panel from mgr_tactics.js), bottom bar with controls. Compact screens show two tabs, Match and Tactics.
-// Names go into the page through htm text bindings, which escape them. Controls only toast until manager mode exists.
+// Names go into the page through htm text bindings, which escape them. Stub controls only toast.
 function makeMgrLiveScreen(lib,fx,kit,sh){
- const {html,useState}=lib;
+ const {html,useState,useEffect}=lib;
  const {Button,Crest}=kit;
  const {Tactics}=makeMgrTactics(lib,fx,kit);
  const say=()=>BUS.emit('toast',{msg:'Comes with manager mode'});
  if(!document.getElementById('mg-css')){const st=document.createElement('style');st.id='mg-css';st.textContent=`
 #app2 .mg-root{position:relative;display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:100dvh;min-height:0;overflow:hidden;padding:var(--sa-t) var(--sa-r) 0 var(--sa-l);background:radial-gradient(120% 70% at 0% 0%,rgba(var(--club-1-rgb),.45),transparent 60%),var(--ink-1)}
 #app2 .mg-root[data-spectator="1"]{grid-template-rows:auto minmax(0,1fr) auto}
+#app2 .mg-root[data-spectator="1"] .mg-body{grid-template-columns:minmax(0,1fr)}
 #app2 .mg-top{display:grid;grid-template-columns:minmax(0,auto) minmax(min-content,1fr);grid-template-areas:"score stats" "win win" "meta meta";gap:var(--s-2) var(--s-4);align-items:center;padding:var(--s-3) var(--s-4);border-bottom:1px solid var(--ink-4);background:rgba(5,8,13,.72)}
 #app2 .mg-score{grid-area:score;display:flex;align-items:center;gap:var(--s-3);min-width:0}
 #app2 .mg-score b{font:800 clamp(36px,9vw,var(--t-xxl))/1 var(--f-display);font-variant-numeric:tabular-nums;letter-spacing:.01em}
@@ -10724,7 +11081,9 @@ function makeMgrLiveScreen(lib,fx,kit,sh){
 #app2 .mg-card{display:grid;gap:var(--s-3);padding:var(--s-4);border:1px solid var(--ink-4);border-radius:var(--r-m);background:var(--ink-2)}
 #app2 .mg-card>h3,#app2 .mg-hd{margin:0;font:800 var(--t-s)/1 var(--f-display);letter-spacing:.14em;text-transform:uppercase;color:var(--txt-2)}
 #app2 .mg-hdr{display:flex;align-items:center;justify-content:space-between;gap:var(--s-3);flex-wrap:wrap}
-#app2 .mg-seg{display:flex;gap:var(--s-2)}
+#app2 .mg-seg{display:flex;flex-wrap:wrap;gap:var(--s-2);max-width:100%}
+#app2 .mg-hl{flex-wrap:wrap;margin:0 0 var(--s-2)}
+#app2 .mg-hl-none{margin:0 0 var(--s-2);color:var(--txt-2)}
 #app2 .mg-seg button{padding:0 var(--s-3)}
 #app2 .mg-tbl{width:100%;border-collapse:collapse;table-layout:fixed;font-size:var(--t-s)}
 #app2 .mg-tbl th{padding:0 0 var(--s-2);font:700 var(--t-xs)/1 var(--f-text);letter-spacing:.08em;text-transform:uppercase;color:var(--txt-3);text-align:right;width:38px}
@@ -10744,9 +11103,10 @@ function makeMgrLiveScreen(lib,fx,kit,sh){
 #app2 .mg-sum div{display:grid;grid-template-columns:96px minmax(0,1fr);gap:var(--s-3);align-items:baseline}
 #app2 .mg-sum dt{font:700 var(--t-xs)/1.2 var(--f-text);letter-spacing:.08em;text-transform:uppercase;color:var(--txt-3)}
 #app2 .mg-sum dd{margin:0;color:var(--txt-1);overflow-wrap:anywhere;line-height:1.45}
-#app2 .mg-trk{display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--s-4);align-items:start}
+#app2 .mg-trk{display:flex;flex-wrap:wrap;gap:var(--s-4);align-items:flex-start}#app2 .mg-trk>:last-child{flex:1 1 170px;min-width:0} /* list drops under the map when the card is narrow */
 #app2 .mg-map{display:block;width:150px;height:200px;border-radius:var(--r-s);background:var(--ink-1)}
 #app2 .mg-map .z{fill:none;stroke:var(--ink-4);stroke-dasharray:3 4}
+#app2 .mg-map .tg{fill:none;stroke:var(--acc);stroke-width:1.5;stroke-dasharray:3 2;opacity:.85}
 #app2 .mg-map .zt{fill:var(--txt-3);font:600 12px var(--f-text)}
 #app2 .mg-map .pt{fill:var(--ink-3)}
 #app2 .mg-map .st{fill:var(--txt-2)}
@@ -10768,7 +11128,7 @@ function makeMgrLiveScreen(lib,fx,kit,sh){
 #app2 .mg-spec{display:flex;align-items:center;gap:var(--s-3);flex-wrap:wrap}
 #app2 .mg-ctl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s-2);padding:var(--s-3) var(--s-4) calc(var(--s-3) + var(--sa-b));border-top:1px solid var(--ink-4);background:rgba(5,8,13,.85)}
 #app2 .mg-ctl .btn{min-width:0;padding:0 var(--s-2);font-size:var(--t-s);white-space:normal;line-height:1.1;text-align:center}
-#app2 .mg-ctl.spec{grid-template-columns:repeat(2,minmax(0,1fr))}
+#app2 .mg-ctl.spec{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
 @media (max-width:900px),(max-height:520px){
  #app2 .mg-root{grid-template-rows:auto auto minmax(0,1fr) auto}
  #app2 .mg-tabs{display:flex}
@@ -10792,7 +11152,7 @@ function makeMgrLiveScreen(lib,fx,kit,sh){
  #app2 .mg-tabs button{flex:0 0 auto;padding:0 var(--s-3)}
  #app2 .mg-body{grid-column:2;grid-row:2}
  #app2 .mg-ctl{grid-column:1/-1;grid-template-columns:repeat(6,minmax(0,1fr));padding:var(--s-2) var(--s-4) calc(var(--s-2) + var(--sa-b))}
- #app2 .mg-ctl.spec{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #app2 .mg-ctl.spec{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
 }
 @media (min-width:700px) and (min-height:380px) and (max-height:520px),(min-width:901px) and (min-height:521px){
  #app2 .mg-pane.mg-match{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-content:start;align-items:start}
@@ -10806,7 +11166,7 @@ function makeMgrLiveScreen(lib,fx,kit,sh){
  #app2 .mg-tag{margin-left:0}
  #app2 .mg-stats{justify-content:flex-start}
  #app2 .mg-ctl{grid-template-columns:repeat(6,minmax(0,1fr));padding:var(--s-3) var(--s-5) calc(var(--s-3) + var(--sa-b))}
- #app2 .mg-ctl.spec{grid-template-columns:repeat(2,minmax(160px,240px));justify-content:end}
+ #app2 .mg-ctl.spec{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(160px,240px);justify-content:end}
 }
 @media (prefers-reduced-motion:reduce){#app2 .mg-bar i{transition:none}}
 `;document.head.appendChild(st)}
@@ -10848,7 +11208,7 @@ function makeMgrLiveScreen(lib,fx,kit,sh){
    ${[.13,.3,.55].map(z=>html`<line class="z" x1="2" x2=${W-2} y1=${dy(z)} y2=${dy(z)}/>`)}
    <text class="zt" x=${W-3} y=${dy(.13)-3} text-anchor="end">Yorker</text><text class="zt" x=${W-3} y=${dy(.3)-3} text-anchor="end">Full</text><text class="zt" x=${W-3} y=${dy(.55)-3} text-anchor="end">Good</text><text class="zt" x=${W-3} y=${dy(1)+13} text-anchor="end">Short</text>
    ${[-6,0,6].map(o=>html`<rect class="st" x=${PX+PW/2+o-1.5} y=${BOT+5} width="3" height="10"/>`)}
-   ${balls.map((b,i)=>html`<g data-test="mgr-dot" data-res=${b.res}><circle class=${'mg-dot-'+b.res} cx=${dx(b.line)} cy=${dy(b.len)} r=${i===balls.length-1?11:9}/><text class="d" x=${dx(b.line)} y=${dy(b.len)}>${GLYPH[b.res]||b.res}</text></g>`)}
+   ${balls.map((b,i)=>html`<g data-test="mgr-dot" data-res=${b.res}>${b.tgt?html`<rect class="tg" data-test="mgr-tgt" x=${dx(b.tgt.line)-11} y=${dy(b.tgt.len)-12} width="22" height="24" rx="3"/>`:null}<circle class=${'mg-dot-'+b.res} cx=${dx(b.line)} cy=${dy(b.len)} r=${i===balls.length-1?11:9}/><text class="d" x=${dx(b.line)} y=${dy(b.len)}>${GLYPH[b.res]||b.res}</text></g>`)}
   </svg>
   <ol class="mg-bl" aria-label="Last balls, oldest first">${balls.map(b=>html`<li><b>${b.ov}</b><span class=${'r r'+b.res}>${GLYPH[b.res]||b.res}</span><span>${DESC(b.line,b.len)}</span></li>`)}</ol></div>`;
 
@@ -10863,39 +11223,56 @@ function makeMgrLiveScreen(lib,fx,kit,sh){
   C.bat.yet=S.batters.filter(b=>b.r==null).map((b,i)=>({id:'y'+i,n:b.n,role:role[b.n]||'Batter'}));
   return C};
 
- return function MgrLive({params}){
-  const S=(params&&params.stub)||MGR_STUB,spec=!!S.spectator;
-  const [tab0,setTab]=useState('match'),[card,setCard]=useState('bat'),tab=spec?'match':tab0;
+ const engine=typeof mgrNew==='function'&&typeof mgrRun==='function'&&typeof mgrToLive==='function'&&typeof POOL!=='undefined';
+ const mkState=()=>{const n=POOL.map(p=>p.n);return mgrNew({A:{name:'Kings XI',ids:n.slice(0,11)},B:{name:'Hawks XI',ids:n.slice(11,22)},overs:20,seed:'mgr-local-1',user:'A'})};
+
+ // Auto: innings 1 plays over by over and stops at the break; innings 2 runs to the end.
+ const autoPlay=s=>{if(s.cur.inn===2)return mgrAuto(s);for(let i=0;i<60&&s.cur.inn===1;i++)s=mgrPlayOver(s);return s};
+ const MgrStub=function({params}){
+  const live=engine&&!(params&&params.stub),lg=live&&params&&typeof params.fi==='number'&&typeof mgrFromFixture==='function',[st,setSt]=useState(()=>live?(lg&&mgrFromFixture(params.fi))||mkState():null),league=lg&&st&&st.fi===params.fi;
+  const S=live?mgrToLive(st):(params&&params.stub)||MGR_STUB,spec=!!S.spectator;
+  const lv=live?mgrView(st):null,fin=live&&lv.done?mgrRun(st).res:'',over=!!fin,noTac=spec||over; // match over: no tactics, no play buttons
+  useEffect(()=>{if(league&&lv.done)mgrFinish(st)},[league,lv&&lv.done]); // returns false if already saved
+  const home=()=>sh.nav(league?'mgr-office':'modes'),back=league&&lv.done?html`<${Button} testId="mgr-back" onClick=${()=>sh.nav('mgr-office')}>Back to office<//>`:null;
+  const tact=C=>setSt(x=>mgrSet(x,mgrFromCap(x,C))),adv=fn=>()=>setSt(x=>fn(x));
+  const [tab0,setTab]=useState('match'),[hl,setHl]=useState('all'),[card,setCard]=useState('bat'),tab=noTac?'match':tab0;
+  const HL_IDS=['all','key','bnd','wkt','chance'],KINDS={key:k=>k!=='ball',bnd:k=>k==='four'||k==='six',wkt:k=>k==='wkt',chance:k=>k==='chance'},cm=hl==='all'?S.comm:S.comm.filter(c=>KINDS[hl](c.kind)),brk=live&&lv.inn===2&&lv.o===0&&!lv.done;
   const bat=S.bat,left=S.totalBalls-bat.balls,need=S.target?S.target-bat.runs:null;
   const rr=rate(bat.runs,bat.balls),rrr=need!=null&&left?(need*6/left):null;
-  const win=Math.max(0,Math.min(100,S.win));
-  return html`<main class="mg-root" data-test="page-mgr-live" data-spectator=${spec?'1':'0'}>
+  const hasWin=S.win!=null,win=hasWin?Math.max(0,Math.min(100,S.win)):50,tb=S.balls,k6=(()=>{let n=0;for(let i=tb.length-1;i>=0;i--){if(tb[i].res!=='Wd'&&++n===6)return i}return 0})(),last6=tb.slice(k6); // wides ride along as extra chips
+  return html`<main class="mg-root" data-test="page-mgr-live" data-spectator=${noTac?'1':'0'}>
    <header class="mg-top" data-test="mgr-top">
     <div class="mg-score"><${Crest} name=${bat.name} size=${44}/><div><b data-test="mgr-score">${bat.runs}/${bat.wkts}</b><small>${bat.name}</small></div><span class="mg-ov" data-test="mgr-overs">${ovs(bat.balls)} ov</span></div>
     <dl class="mg-stats">
      <div><dt>Run rate</dt><dd data-test="mgr-rr">${rr}</dd></div>
      ${rrr!=null?html`<div><dt>Required</dt><dd class=${rrr>rr?'hot':''} data-test="mgr-rrr">${rrr.toFixed(2)}</dd></div><div><dt>Need</dt><dd data-test="mgr-need">${need} off ${left}</dd></div>`:null}
     </dl>
-    <div class="mg-win" data-test="mgr-win"><div class="mg-win-l"><span>${bat.code} <b>${win}%</b></span><span><b>${100-win}%</b> ${S.bowl.code}</span></div>
-     <div class="mg-bar" role="img" aria-label=${'Win chance: '+bat.name+' '+win+' percent, '+S.bowl.name+' '+(100-win)+' percent'}><i style=${'width:'+win+'%'}></i></div></div>
+    ${hasWin?html`<div class="mg-win" data-test="mgr-win"><div class="mg-win-l"><span>${bat.code} <b>${win}%</b></span><span><b>${100-win}%</b> ${S.bowl.code}</span></div>
+     <div class="mg-bar" role="img" aria-label=${'Win chance: '+bat.name+' '+win+' percent, '+S.bowl.name+' '+(100-win)+' percent'}><i style=${'width:'+win+'%'}></i></div></div>`:null}
     <div class="mg-meta"><span>Pitch <b data-test="mgr-pitch">${S.pitch.band}</b><span class="mg-pt">, ${S.pitch.type}</span></span><span>${S.format} at <b data-test="mgr-ground">${S.ground}</b></span>
-     <span class="mg-tag" data-test="mgr-preview">Preview: sample data</span></div>
+     <span class="mg-tag" data-test=${live?'mgr-result':'mgr-preview'}>${live?(fin||'Live match, you captain '+S.me.club):'Preview: sample data'}</span></div>
    </header>
-   ${spec?null:html`<${Tabs} cls="mg-tabs" label="Screen" pre="mg-t-" ids=${['match','tactics']} names=${['Match','Tactics']} cur=${tab} set=${setTab}/>`}
+   ${noTac?null:html`<${Tabs} cls="mg-tabs" label="Screen" pre="mg-t-" ids=${['match','tactics']} names=${['Match','Tactics']} cur=${tab} set=${setTab}/>`}
    <div class="mg-body">
     <section class="mg-pane mg-match" id="mg-t-p-match" role="tabpanel" aria-labelledby="mg-t-match" data-on=${tab==='match'?'1':'0'} data-test="mgr-match">
+     ${brk?html`<div class="mg-card" data-test="mgr-break"><h3>Innings break</h3><p>${S.bowl.name} made <b>${S.target-1}/${mgrRun(st).i1.wk}</b>. Target: <b>${S.target}</b>.</p>
+      <p class="mg-yet">${lv.role==='bowl'?'Start defence':'Start chase'}: set your plan in Tactics, then play the over.</p></div>`:null}
      <div class="mg-card mg-sc"><div class="mg-hdr"><h3>Scorecard</h3>
       <${Tabs} cls="mg-seg" label="Scorecard" pre="mg-s-" ids=${['bat','bowl','sum']} names=${['Batting','Bowling','Summary']} cur=${card} set=${setCard}/></div>
       <div role="tabpanel" id=${'mg-s-p-'+card} aria-labelledby=${'mg-s-'+card} data-test=${'mgr-card-'+card}>${card==='bat'?html`<${Batting} S=${S}/>`:card==='bowl'?html`<${Bowling} S=${S}/>`:html`<${Summary} S=${S}/>`}</div></div>
-     <div class="mg-card" data-test="mgr-tracker"><h3>Last 6 balls</h3><${Tracker} balls=${S.balls}/></div>
-     <div class="mg-card" data-test="mgr-comm"><h3>Commentary</h3><ol class="mg-cm">${S.comm.map(c=>html`<li class=${c.k} data-test="mgr-comm-row"><b>${c.ov}</b><span>${c.t}</span></li>`)}</ol></div>
+     <div class="mg-card" data-test="mgr-tracker"><h3>Last 6 balls</h3><${Tracker} balls=${last6}/></div>
+     <div class="mg-card" data-test="mgr-comm"><div class="mg-hdr"><h3>Commentary</h3>
+      <${Tabs} cls="mg-seg" label="Commentary filter" pre="mgr-hl-" ids=${HL_IDS} names=${['All balls','Key moments','Boundaries','Wickets','Chances']} cur=${hl} set=${setHl}/></div>
+      ${cm.length?html`<ol class="mg-cm">${cm.map(c=>html`<li class=${c.k} data-test="mgr-comm-row"><b>${c.ov}</b><span>${c.t}</span></li>`)}</ol>`:html`<p class="mg-yet" data-test="mgr-hl-none">Nothing yet.</p>`}</div>
     </section>
-    ${spec?null:html`<aside class="mg-pane mg-slot" id="mg-t-p-tactics" role="tabpanel" aria-labelledby="mg-t-tactics" data-on=${tab==='tactics'?'1':'0'} data-test="mgr-captain-slot">
-     <${Tactics} key=${S.me.side} C=${capData(S)}/></aside>`}
+    ${noTac?null:html`<aside class="mg-pane mg-slot" id="mg-t-p-tactics" role="tabpanel" aria-labelledby="mg-t-tactics" data-on=${tab==='tactics'?'1':'0'} data-test="mgr-captain-slot">
+     <${Tactics} key=${live?S.me.side+st.cur.inn+'-'+st.cur.o+'-'+(st.scout||[]).join('|'):S.me.side} C=${live?mgrToCap(st):capData(S)} onChange=${live?tact:null} onScout=${live&&typeof mgrScout==='function'?ns=>setSt(x=>mgrScout(x,ns)):null} onReady=${live?C=>setSt(x=>mgrPlayOver(mgrSet(x,mgrFromCap(x,C)))):null}/></aside>`}
    </div>
-   ${spec?html`<div class="mg-ctl spec" data-test="mgr-controls"><${Button} kind="ghost" testId="mgr-watch" onClick=${say}>Watch 3D<//><${Button} kind="ghost" testId="mgr-menu" onClick=${()=>sh.nav('modes')}>Menu<//></div>`
-    :html`<div class="mg-ctl" data-test="mgr-controls"><${Button} testId="mgr-ball" onClick=${say}>Next ball<//><${Button} kind="ghost" testId="mgr-over" onClick=${say}>Play over<//><${Button} kind="ghost" testId="mgr-wkt" onClick=${say}>Play to wicket<//><${Button} kind="ghost" testId="mgr-auto" onClick=${say}>Auto<//><${Button} kind="ghost" testId="mgr-watch" onClick=${say}>Watch 3D<//><${Button} kind="ghost" testId="mgr-menu" onClick=${()=>sh.nav('modes')}>Menu<//></div>`}
+   ${noTac?html`<div class="mg-ctl spec" data-test="mgr-controls">${back}${live?null:html`<${Button} kind="ghost" testId="mgr-watch" onClick=${say}>Watch 3D<//>`}<${Button} kind="ghost" testId="mgr-menu" onClick=${home}>Menu<//></div>`
+    :live?html`<div class="mg-ctl spec" data-test="mgr-controls"><${Button} testId="mgr-over" onClick=${adv(mgrPlayOver)}>Play over<//><${Button} kind="ghost" testId="mgr-auto" onClick=${adv(autoPlay)}>${st.cur.inn===1?'Auto to innings end':'Auto to match end'}<//><${Button} kind="ghost" testId="mgr-menu" onClick=${home}>Menu<//></div>` // Next ball, Play to wicket, Watch 3D: not built yet, so hidden in real matches
+    :html`<div class="mg-ctl" data-test="mgr-controls">${back}<${Button} testId="mgr-ball" onClick=${say}>Next ball<//><${Button} kind="ghost" testId="mgr-over" onClick=${live?adv(mgrPlayOver):say}>Play over<//><${Button} kind="ghost" testId="mgr-wkt" onClick=${say}>Play to wicket<//><${Button} kind="ghost" testId="mgr-auto" onClick=${live?adv(autoPlay):say}>Auto<//><${Button} kind="ghost" testId="mgr-watch" onClick=${say}>Watch 3D<//><${Button} kind="ghost" testId="mgr-menu" onClick=${home}>Menu<//></div>`}
   </main>`}
+ return ({params})=>html`<${MgrStub} params=${params}/>`
 }
 
 // New UI: Manager mode, captain panels for the live match (preview, Job M2). No engine calls, no RNG.
@@ -11017,6 +11394,9 @@ function makeMgrTactics(lib,fx,kit){
 #app2 .mt-cell.st{background:#243247}
 #app2 .mt-cell[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
 #app2 .mt-cell.o:not([aria-pressed=true])::before{content:"";position:absolute;inset:6px;border:2px dashed var(--acc);border-radius:3px;opacity:.75}
+#app2 .mt-cell.mt-weak:not([aria-pressed=true]){box-shadow:inset 0 0 0 2px var(--bad,#e5534b)}
+#app2 .mt-wk{color:var(--txt-2);margin:var(--s-2) 0 0}
+#app2 .mt-opt:disabled{opacity:.45;cursor:not-allowed}
 #app2 .mt-stumps{grid-column:2/-1;display:flex;justify-content:center;gap:8px;height:12px;align-items:flex-end}
 #app2 .mt-stumps i{width:4px;height:12px;background:var(--txt-2);border-radius:1px}
 #app2 .mt-sum{margin:0;padding:0;list-style:none;display:grid;gap:var(--s-1);font-size:var(--t-s);color:var(--txt-2);line-height:1.4}
@@ -11070,15 +11450,18 @@ function makeMgrTactics(lib,fx,kit){
   const arrow=(e,r,c)=>{const dr=e.key==='ArrowDown'?1:e.key==='ArrowUp'?-1:0,dc=e.key==='ArrowRight'?1:e.key==='ArrowLeft'?-1:0;if(!dr&&!dc)return;e.preventDefault();
    const nr=Math.max(0,Math.min(4,r+dr)),nc=Math.max(0,Math.min(3,c+dc)),el=rowRef.current.querySelector('[data-r="'+nr+'"][data-c="'+nc+'"]');if(el)el.focus()};
   const other=B.atCrease.find(x=>x.id!==bt.id);
+  const wcells=bt.weak?bt.weak.cells:[],bw=(B.bowlers.find(x=>x.id===B.pick)||B.bowlers[0]||{}).kind,spin=bw==='Spin'; // len 0 (short) is pace-only in the engine
   return html`<section class="mt-card" data-test="mgr-plan-card" aria-label="Where to bowl"><h3 class="mt-hd">Where to bowl</h3>
    <div class="mt-who" role="group" aria-label="Batter">${B.atCrease.map((x,i)=>html`<button type="button" class="mt-opt" aria-pressed=${x.id===bt.id} data-test="mgr-plan-who" data-id=${x.id} onClick=${()=>setWho(x.id)}><span>${i+1}. ${x.n}</span><small>${x.hand==='L'?'Left-hander':'Right-hander'}</small></button>`)}</div>
    <div class="mt-map" ref=${rowRef} role="group" aria-label=${'Target for '+bt.n}>
     <span></span>${cols.map(c=>html`<span>${MGR_LINE_H[c]}</span>`)}
     ${MGR_LENS.map((ln,r)=>html`<span class="rl">${MGR_LEN_H[r]}</span>${cols.map((c,ci)=>{
      const mine=pl.line===c&&pl.len===r,oth=other&&B.plan[other.id].line===c&&B.plan[other.id].len===r;
-     return html`<button type="button" class=${'mt-cell'+(c===2?' st':'')+(oth?' o':'')} aria-pressed=${mine} aria-label=${ln+', '+MGR_LINES[c]} data-test="mgr-cell" data-r=${r} data-c=${ci} data-line=${c} data-len=${r}
+     const wk=wcells.some(w=>w.line===c||w.len===r&&!(r===0&&spin));
+     return html`<button type="button" class=${'mt-cell'+(c===2?' st':'')+(oth?' o':'')+(wk?' mt-weak':'')} aria-pressed=${mine} aria-label=${ln+', '+MGR_LINES[c]} data-test="mgr-cell" data-r=${r} data-c=${ci} data-line=${c} data-len=${r}
       onClick=${()=>set(bt.id,{line:c,len:r})} onKeyDown=${e=>arrow(e,r,ci)}>${(mine?String(B.atCrease.indexOf(bt)+1):'')+(oth?String(B.atCrease.indexOf(other)+1):'')}</button>`})}`)}
     <span></span><div class="mt-stumps" aria-hidden="true"><i></i><i></i><i></i></div></div>
+   ${bt.weak&&bt.weak.hints.length?html`<p class="mt-p mt-wk" data-test="mgr-weak-hint">${bt.weak.hints.join(' · ')}</p>`:null}
    <ul class="mt-sum" data-test="mgr-plan-sum">${B.atCrease.map((x,i)=>html`<li><b>${i+1}. ${x.n}:</b> ${MGR_LENS[B.plan[x.id].len].toLowerCase()}, ${MGR_LINES[B.plan[x.id].line]}</li>`)}</ul></section>`};
 
  const Bat=({T,setAgg,setNext})=>{
@@ -11098,13 +11481,18 @@ function makeMgrTactics(lib,fx,kit){
    <//></div>`};
 
  // C: captain data (MGR_CAP_SAMPLE shape). onChange(newC) fires on every change; onReady(newC) when READY is tapped.
- const Tactics=({C,onChange,onReady})=>{
+ const Scout=({S,pick})=>html`<section class="mt-card" aria-label="Scout the opposition"><h3 class="mt-hd">Scout (${S.scoutLeft} left)</h3>
+   <ul class="mt-pick mt-scout" data-test="mgr-scout">${S.scoutable.map((x,i)=>html`<li><button type="button" class="mt-opt" aria-pressed=${x.scouted} disabled=${!x.scouted&&S.scoutLeft<1} data-test=${'mgr-scout-'+i} onClick=${()=>pick(i)}><b>${x.n}</b><small>${x.scouted?'Scouted':'Scout'}</small></button></li>`)}</ul></section>`;
+
+ const Tactics=({C,onChange,onReady,onScout})=>{
   const [S,setS]=useState(()=>JSON.parse(JSON.stringify(C||MGR_CAP_SAMPLE)));
   const up=fn=>setS(s=>{const n=JSON.parse(JSON.stringify(s));fn(n);if(onChange)onChange(n);return n});
   const bowl=S.side==='bowl';
   const edit=fn=>up(n=>{n.ready=false;fn(n)});
+  const pick=i=>{const x=S.scoutable[i];if(!x.scouted&&S.scoutLeft<1)return;up(n=>{n.scoutable[i].scouted=!x.scouted;n.scoutLeft+=x.scouted?1:-1});if(onScout)onScout(S.scoutable.filter((y,j)=>j===i?!y.scouted:y.scouted).map(y=>y.n))};
   return html`<div class="mt-root" data-test="mgr-tactics" data-side=${S.side}>
    <p class="mt-ttl"><b>${bowl?'You are bowling':'You are batting'}</b><span>Plan for over ${S.over}. Nothing is played until both captains are ready.</span></p>
+   ${onScout&&S.scoutable&&S.scoutable.length&&S.over<=1?html`<${Scout} S=${S} pick=${pick}/>`:null}
    ${bowl?html`<${Bowler} B=${{...S.bowl,over:S.over}} set=${id=>edit(n=>{n.bowl.pick=id})}/>
     <${Field} B=${S.bowl} set=${k=>edit(n=>{n.bowl.field=k})}/>
     <${Plan} B=${S.bowl} set=${(id,v)=>edit(n=>{n.bowl.plan[id]=v})}/>`
@@ -11133,7 +11521,7 @@ function makeMgrTacticsScreen(lib,fx,kit,sh){
   C.bat.needNext=!!p.needNext;
   return html`<main class="mt-sc" data-test="page-mgr-tactics"><div class="mt-sc-h"><span class="tag">Preview: sample data</span>
    <div class="mt-sc-sw"><${Button} kind=${side==='bowl'?'primary':'ghost'} testId="mt-side-bowl" onClick=${()=>setSide('bowl')}>Bowling<//><${Button} kind=${side==='bat'?'primary':'ghost'} testId="mt-side-bat" onClick=${()=>setSide('bat')}>Batting<//></div></div>
-   <${Tactics} key=${side+JSON.stringify(p)} C=${C}/></main>`}}
+   <${Tactics} key=${side+JSON.stringify(p)} C=${C} onScout=${p.onScout}/></main>`}}
 
 // New UI: Manager mode, pre-match captain panel (preview, Job M2). No engine calls, no RNG.
 // makeMgrPrematch(lib,fx,kit) returns {Prematch}. Batting order and impact subs reorder with Up and Down buttons (44 px).
@@ -11377,10 +11765,10 @@ function makeMgrOfficeScreens(lib,fx,kit,sh){
  const ST={on:'On track',behind:'Behind',risk:'At risk',done:'Done'};
  const ord=n=>n+((n%100>10&&n%100<14)||n%10>3||!(n%10)?'th':['','st','nd','rd'][n%10]);
  const Forms=({L,A,B})=>html`<div class="mo-forms">${[[L[0],A],[L[1],B]].map(([t,f])=>html`<div class="mo-form"><span>${t}, last 5</span><ol aria-label=${t+' last five results: '+f.join(' ')}>${f.map(r=>html`<li data-r=${r}>${r}</li>`)}</ol></div>`)}</div>`;
- const Head=({S,sub,back,backLabel='Office'})=>html`<header class="mo-head"><${Crest} name=${S.club.name} size=${48}/>
+ const Head=({S,sub,back,backLabel='Office',real})=>html`<header class="mo-head"><${Crest} name=${S.club.name} size=${48}/>
    <div><h1>${S.club.name}</h1><p>${sub}</p></div>
    ${back?html`<button type="button" class="mo-back" data-test="mgr-back" onClick=${back}>${backLabel}</button>`:null}
-   <span class="mo-tag" data-test="mgr-preview">Preview: sample data</span></header>`;
+   ${real?null:html`<span class="mo-tag" data-test="mgr-preview">Preview: sample data</span>`}</header>`;
  const Conf=({S})=>{const c=Math.max(0,Math.min(100,S.board.confidence)),b=band(c),t=S.board.trend;
   return html`<div class="mo-conf"><div class="mo-conf-n"><b data-test="mgr-conf">${c}</b><span style=${'color:'+b.c} data-test="mgr-conf-band">${b.n}</span><small>${t>0?'Up '+t:t<0?'Down '+(-t):'No change'} since last match</small></div>
    <div class="mo-bar" role="meter" aria-label="Board confidence" aria-valuemin="0" aria-valuemax="100" aria-valuenow=${c} aria-valuetext=${c+' of 100, '+b.n}><i style=${'width:'+c+'%;--bar:'+b.c}></i><span class="mo-zones"></span></div>
@@ -11388,45 +11776,55 @@ function makeMgrOfficeScreens(lib,fx,kit,sh){
    <p class="mo-note">${S.board.note}</p></div>`};
 
  function Office({params}){
-  const S=(params&&params.stub)||MGR_STUB2,[,tick]=useState(0),[sel,setSel]=useState(null),[isOpen,setOpen]=useState(false);
-  const n=S.next,se=S.season,msg=S.inbox.find(m=>m.id===sel),unread=S.inbox.filter(m=>m.unread).length;
-  const read=m=>{m.unread=false;setSel(m.id);setOpen(true);tick(x=>x+1)};   // sample data: the flag lives on the stub object
+  const stub=params&&params.stub,S=stub||mgrOffice(),real=!stub,P=stub?{stub:S}:{},[,tick]=useState(0),[sel,setSel]=useState(null),[isOpen,setOpen]=useState(false),[goOpen,setGo]=useState(false),[seen,setSeen]=useState([]);
+  if(real&&S.noTour)return html`<main class="mo-root" data-test="page-mgr-office"><div class="mo-card" style="display:grid;gap:var(--s-3);max-width:480px;margin:var(--s-6) auto"><h2>No season yet</h2><p class="mo-note" data-test="mgr-empty">Start a league first. Then your office fills with fixtures, messages and board goals.</p><${Button} kind="primary" testId="mgr-empty-setup" onClick=${()=>sh.nav('setup')}>Start a league<//><button type="button" class="mo-back" data-test="mgr-back" onClick=${()=>sh.nav('modes')}>Menu</button></div></main>`;
+  const isUnread=m=>m.unread&&!seen.includes(m.id);
+  const n=S.next,se=S.season,msg=S.inbox.find(m=>m.id===sel),unread=S.inbox.filter(isUnread).length;
+  const read=m=>{if(stub)m.unread=false;setSeen(a=>a.concat(m.id));setSel(m.id);setOpen(true);tick(x=>x+1)};   // sample data: the flag also lives on the stub object
+  const fi=real?nextIdx():-1,noNext=real&&(fi<0||!n.opp);
+  const goLive=()=>{setGo(false);sh.nav('mgr-live',{fi})},sim=()=>{setGo(false);MXENV.ACT.playNext()};
   const links=[['mgr-squad','Squad','Form and fitness'],['mgr-training','Training','Weekly plan'],['mgr-transfers','Transfers','Scouts and offers'],['mgr-finance','Finance','Budget and wages'],['mgr-calendar','Calendar','Fixtures'],['mgr-board','Board','Objectives']];
   return html`<main class="mo-root" data-test="page-mgr-office">
-   <${Head} S=${S} backLabel="Menu" back=${()=>sh.nav('modes')} sub=${'Season '+se.year+', round '+se.round+' of '+se.rounds+', '+ord(se.position)+' of '+se.teams+' on '+se.points+' points'}/>
+   <${Head} S=${S} backLabel="Menu" back=${()=>sh.nav('modes')} real=${real} sub=${(real?'':'Season '+se.year+', ')+'Round '+se.round+' of '+se.rounds+', '+ord(se.position)+' of '+se.teams+' on '+se.points+' points'}/>
    <div class="mo-grid">
     <section class="mo-card mo-next" aria-label="Next fixture" data-test="mgr-next">
      <h2>Next fixture <b>${n.format}</b></h2>
      <div class="mo-vs"><div><${Crest} name=${S.club.name} size=${52}/></div><div><strong data-test="mgr-opp">${n.home?'vs ':'at '}${n.opp}</strong><small>${n.when}</small></div><div><${Crest} name=${n.opp} size=${52}/></div></div>
      <dl class="mo-facts"><div><dt>Ground</dt><dd>${n.venue}</dd></div><div><dt>Pitch</dt><dd data-test="mgr-pitch">${n.pitch}, ${n.pitchType}</dd></div></dl>
      <${Forms} L=${[S.club.code,n.oppCode]} A=${n.form} B=${n.oppForm}/>
-     <div class="mo-go"><${Button} kind="primary" size="l" testId="mgr-go-live" onClick=${()=>open('mgr-live')}>Go to match day<//></div>
+     <div class="mo-go"><${Button} kind="primary" size="l" testId="mgr-go-live" onClick=${()=>stub?open('mgr-live'):setGo(true)} disabled=${noNext}>${noNext?'No match to play':'Go to match day'}<//></div>
     </section>
-    <nav class="mo-links" aria-label="Manager pages" data-test="mgr-links">${links.map(([r,t,s])=>html`<button type="button" data-route=${r} data-test=${'mgr-link-'+r.slice(4)} onClick=${()=>open(r,{stub:S})}>${t}<small>${s}</small></button>`)}</nav>
+    <nav class="mo-links" aria-label="Manager pages" data-test="mgr-links">${links.map(([r,t,s])=>html`<button type="button" data-route=${r} data-test=${'mgr-link-'+r.slice(4)} onClick=${()=>open(r,P)}>${t}<small>${s}</small></button>`)}</nav>
     <section class="mo-card mo-inbox" aria-label="Inbox" data-test="mgr-inbox">
      <h2>Inbox <b data-test="mgr-unread" aria-live="polite">${unread} unread</b></h2>
-     <ul class="mo-list">${S.inbox.map(m=>{const r=ROLE[m.from]||ROLE.board;return html`<li key=${m.id}><button type="button" class="mo-msg" data-test="mgr-msg" data-id=${m.id} data-unread=${m.unread?'1':'0'} style=${'--role:'+r.c} aria-label=${(m.unread?'Unread. ':'')+r.n+': '+m.subj} onClick=${()=>read(m)}><i></i><span><em>${r.n}, ${m.who}</em><strong>${m.subj}</strong></span><time>${m.age}</time></button></li>`})}</ul>
+     <ul class="mo-list">${S.inbox.map(m=>{const r=ROLE[m.from]||ROLE.board;return html`<li key=${m.id}><button type="button" class="mo-msg" data-test="mgr-msg" data-id=${m.id} data-unread=${isUnread(m)?'1':'0'} style=${'--role:'+r.c} aria-label=${(isUnread(m)?'Unread. ':'')+r.n+': '+m.subj} onClick=${()=>read(m)}><i></i><span><em>${r.n}, ${m.who}</em><strong>${m.subj}</strong></span><time>${m.age}</time></button></li>`})}</ul>
     </section>
     <section class="mo-card mo-board" aria-label="Board confidence" data-test="mgr-board-card">
      <h2>Board confidence <b>${S.objectives.filter(o=>o.status==='done').length} of ${S.objectives.length} goals done</b></h2>
      <${Conf} S=${S}/>
-     <${Button} kind="ghost" testId="mgr-open-board" onClick=${()=>open('mgr-board',{stub:S})}>See objectives<//>
+     <${Button} kind="ghost" testId="mgr-open-board" onClick=${()=>open('mgr-board',P)}>See objectives<//>
     </section>
    </div>
+   <${Sheet} open=${goOpen} onClose=${()=>setGo(false)} label="Match day" testId="mgr-go-sheet">
+    ${goOpen?html`<div class="mo-msg-sheet"><h3>Match day</h3><div class="mo-acts" style="flex-direction:column;align-items:stretch">
+     <${Button} kind="primary" size="l" testId="mgr-go-manager" onClick=${goLive}>Play as manager<//><p class="mo-note">You make the calls over by over: bowlers, where to bowl, how hard to bat.</p>
+     <${Button} kind="ghost" size="l" testId="mgr-go-sim" onClick=${sim}>Simulate<//><p class="mo-note">The match screen opens. You pick the XI, then watch the highlights or the full match.</p>
+     <${Button} kind="ghost" testId="mgr-go-close" onClick=${()=>setGo(false)}>Cancel<//></div></div>`:null}
+   <//>
    <${Sheet} open=${isOpen&&!!msg} onClose=${()=>setOpen(false)} label=${msg?msg.subj:'Message'} testId="mgr-msg-sheet">
     ${msg?html`<div class="mo-msg-sheet" style=${'--role:'+(ROLE[msg.from]||ROLE.board).c}><p class="mo-from">${(ROLE[msg.from]||ROLE.board).n}, ${msg.who}, ${msg.age}</p><h3 data-test="mgr-msg-subj">${msg.subj}</h3>
      ${msg.body.map(t=>html`<p class="mo-body">${t}</p>`)}
-     <div class="mo-acts">${msg.act?html`<${Button} kind="primary" testId="mgr-msg-act" onClick=${()=>{setOpen(false);open(msg.act.to,{stub:S})}}>${msg.act.label}<//>`:null}<${Button} kind="ghost" testId="mgr-msg-close" onClick=${()=>setOpen(false)}>Close<//></div></div>`:null}
+     <div class="mo-acts">${msg.act?html`<${Button} kind="primary" testId="mgr-msg-act" onClick=${()=>{setOpen(false);open(msg.act.to,P)}}>${msg.act.label}<//>`:null}<${Button} kind="ghost" testId="mgr-msg-close" onClick=${()=>setOpen(false)}>Close<//></div></div>`:null}
    <//>
   </main>`};
 
  function Board({params}){
-  const S=(params&&params.stub)||MGR_STUB2,must=S.objectives.filter(o=>o.must),want=S.objectives.filter(o=>!o.must);
+  const stub=params&&params.stub,S=stub||mgrOffice(),real=!stub,must=S.objectives.filter(o=>o.must),want=S.objectives.filter(o=>!o.must);
   const Obj=({o})=>html`<li class="mo-obj" data-test="mgr-obj" data-s=${o.status}><header><h3>${o.title}</h3><span class="mo-st" data-s=${o.status}>${ST[o.status]}</span></header>
     <p>${o.stat}</p><div class="mo-bar" role="progressbar" aria-label=${o.title} aria-valuemin="0" aria-valuemax="100" aria-valuenow=${o.pct}><i style=${'width:'+o.pct+'%'}></i></div>
     <footer><span>${o.pct}% there</span><span>By ${o.due}</span></footer></li>`;
   return html`<main class="mo-root" data-test="page-mgr-board"><div class="mo-boardpage" style="display:grid;gap:var(--s-4)">
-   <${Head} S=${S} sub=${'Board of '+S.club.name+', season '+S.season.year} back=${()=>sh.nav('mgr-office',{stub:S})}/>
+   <${Head} S=${S} real=${real} sub=${'Board of '+S.club.name+(real?'':', season '+S.season.year)} back=${()=>sh.nav('mgr-office',stub?{stub:S}:{})}/>
    <section class="mo-card" aria-label="Board confidence"><h2>Board confidence</h2><${Conf} S=${S}/></section>
    <section class="mo-card" aria-label="Must-win targets"><h2>Must do <b>${must.length} targets</b></h2><ul class="mo-objs">${must.map(o=>html`<${Obj} key=${o.id} o=${o}/>`)}</ul></section>
    <section class="mo-card" aria-label="Wanted goals"><h2>Wanted <b>${want.length} goals</b></h2><ul class="mo-objs">${want.map(o=>html`<${Obj} key=${o.id} o=${o}/>`)}</ul></section></div>
