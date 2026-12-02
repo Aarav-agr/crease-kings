@@ -5542,7 +5542,7 @@ function setField(o){
 }
 
 function innings(bat,bowl,overs,target,cond){
- cond=cond||{pitch:PITCHES[3],form:{}};if(cond.swBat)bat={...bat,p:[...bat.p]};if(cond.swBowl)bowl={...bowl,p:[...bowl.p]};const F=n=>cond.form[n]||0,pit=cond.pitch,ko=!!cond.ko,level='intl'; // one scoring model: an old 'ipl' level value is accepted but changes nothing
+ cond=cond||{pitch:PITCHES[3],form:{}};if(cond.swBat||cond.mgrLog)bat={...bat,p:[...bat.p]};if(cond.swBowl)bowl={...bowl,p:[...bowl.p]};const F=n=>cond.form[n]||0,pit=cond.pitch,ko=!!cond.ko,level='intl'; // one scoring model: an old 'ipl' level value is accepted but changes nothing
  const aiKey=cond.aiSeed||`${bat.name}|${bowl.name}|${overs}|${target}|${Math.floor(R()*4294967296)}`;
  const bowlR=rng(aiKey+'|bowler-brain'),batR=rng(aiKey+'|batter-brain'),resR=rng(aiKey+'|contact-fielding-resolution');
  const gsRes=()=>(resR()+resR()+resR()-1.5)*2;
@@ -5581,6 +5581,9 @@ function innings(bat,bowl,overs,target,cond){
   return swapBowlNow};
  // Manager v1: validated captain log (cond.mgrLog, team letters; cond.mgrBat = batting side's letter). Sticky plans/aggr live in null-proto maps: names come from room messages.
  const mLog=Array.isArray(cond.mgrLog)?cond.mgrLog:[],mPlan=Object.create(null),mAggr=Object.create(null),mArea=Object.create(null),dec=[],SPINP=new Set(['tight lines','turn it away',"wrong'un plan",'flight and tempt','darts']);
+ // manager: the batting side's latest 'next' choice (from this over or before) comes in at the next wicket if that player has not batted yet; the others move down one place. Earlier balls do not change.
+ const mgNext=o=>{let e=null;for(const x of mLog)if(x&&typeof x==='object'&&x.team===cond.mgrBat&&typeof x.next==='string'&&Number.isInteger(x.o)&&x.o<=o&&(!e||x.o>=e.o))e=x;if(!e)return;
+  const j=bat.p.findIndex(p=>p.n===e.next);if(j>next&&bs[j]&&bs[j].b===0&&!bs[j].out){bat.p.splice(next,0,...bat.p.splice(j,1));bs.splice(next,0,...bs.splice(j,1))}};
  for(let o=0;o<overs&&wk<wkMax;o++){
   trySwap(o,0,false,null);
   const ph=o<ppE?'pp':o>=dS?'death':'mid';
@@ -5787,7 +5790,7 @@ function innings(bat,bowl,overs,target,cond){
    if(out&&out.how!=='ro'&&B.sp&&ph==='pp'&&resR()<TUNE.spPPsafe){out=null;res={r:0}}
    if(out){wk++;const f=out.f;if(out.how!=='ro')B.w++;
     P.out=out.how==='b'?'b '+B.n:out.how==='lbw'?'lbw b '+B.n:out.how==='st'?'st \u2020'+keeper.n+' b '+B.n:out.how==='ro'?'run out ('+f.n+')':(f.pos==='keeper'?'c \u2020':'c ')+f.n+' b '+B.n;
-    base.pb=partBalls+1;if(suK)base.suOk=true;ev.push({...base,k:'W',how:out.how,fl:f?f.n:keeper.n,fpos:f?f.pos:'keeper',br:P.r,bb:P.b,bf:B.w+'-'+B.r,sc:runs+'/'+wk});(bowlerMemory[pp.n]||(bowlerMemory[pp.n]={}))[B.n]={lastLine:line,lastRuns:0,lastLength:len,lastVariation:vr};(batterMemory[pp.n]||(batterMemory[pp.n]={}))[B.n]??={};batterMemory[pp.n][B.n][pattern]=(batterMemory[pp.n][B.n][pattern]||0)+1;partRuns=0;partBalls=0;st=next++;if(wk===wkMax)break;if(trySwap(o,legal,true,B.n)){others=bowl.p.filter(p=>p.n!==B.n&&p.n!==keeper.n);curK=''}walk(st,'wkt',o,legal);Object.keys(setupStates).forEach(k=>delete setupStates[k]);continue}
+    base.pb=partBalls+1;if(suK)base.suOk=true;ev.push({...base,k:'W',how:out.how,fl:f?f.n:keeper.n,fpos:f?f.pos:'keeper',br:P.r,bb:P.b,bf:B.w+'-'+B.r,sc:runs+'/'+wk});(bowlerMemory[pp.n]||(bowlerMemory[pp.n]={}))[B.n]={lastLine:line,lastRuns:0,lastLength:len,lastVariation:vr};(batterMemory[pp.n]||(batterMemory[pp.n]={}))[B.n]??={};batterMemory[pp.n][B.n][pattern]=(batterMemory[pp.n][B.n][pattern]||0)+1;partRuns=0;partBalls=0;mgNext(o);st=next++;if(wk===wkMax)break;if(trySwap(o,legal,true,B.n)){others=bowl.p.filter(p=>p.n!==B.n&&p.n!==keeper.n);curK=''}walk(st,'wkt',o,legal);Object.keys(setupStates).forEach(k=>delete setupStates[k]);continue}
    if(!hot&&!sl&&!out&&!res.c&&!res.drop){const prevR=res.r;if(res.r===0&&res.by&&resR()<.3)res.r=1;else if(res.r===1&&resR()<.08)res.r=2;if(res.r!==prevR&&res.phy){res.phy.res=String(res.r);res.phy.runT=res.r===1?[3.0]:[3.0,6.025]}}
    const rr=res.r||0,pr=P.r;runs+=rr;P.r+=rr;B.r+=rr;partRuns+=rr;partBalls++;if(rr>=4)boundaryStreak++;else boundaryStreak=0;if(rr===4)P.f++;if(rr===6)P.s++;
    // After a boundary, the captain may send one ring fielder back in that scoring zone.
@@ -5816,7 +5819,7 @@ function innings(bat,bowl,overs,target,cond){
   if(target&&runs>=target)break;
  }
  bs.forEach((p,i)=>{if(!p.out&&(p.b||i===st||i===ns)&&i<next)p.out='not out'});
- return{team:bat.name,runs,wk,balls,ext,bs,bw:bw.filter(b=>b.o>0).map(({p,...b})=>b),ev,capt:capt.n,keeper:keeper.n,kpStandIn:standIn,dec};
+ return{team:bat.name,runs,wk,balls,ext,bs,bw:bw.filter(b=>b.o>0).map(({p,...b})=>b),pool:bw.map(b=>b.n),ev,capt:capt.n,keeper:keeper.n,kpStandIn:standIn,dec};
 }
 const hasKeeper=team=>!!team&&Array.isArray(team.p)&&team.p.some(p=>p.keep);
 const ov=b=>Math.floor(b/6)+(b%6?'.'+b%6:'');
@@ -6195,6 +6198,7 @@ const Room = {
       if (!e || typeof e !== 'object' || (e.inn !== 1 && e.inn !== 2) || !Number.isInteger(e.o) || e.o < 0 || e.o > 49 || (e.team !== 'A' && e.team !== 'B')) return null;
       const x = { inn: e.inn, o: e.o, team: e.team };
       if (e.bowler != null) { if (!str(e.bowler)) return null; x.bowler = e.bowler; }
+      if (e.next != null) { if (!str(e.next)) return null; x.next = e.next; }
       if (e.plan != null) { const r = map(e.plan, str); if (!r) return null; x.plan = r; }
       if (e.aggr != null) { const r = map(e.aggr, v => Number.isInteger(v) && v >= -2 && v <= 2); if (!r) return null; x.aggr = r; }
       if (e.area != null) { const r = map(e.area, v => v && typeof v === 'object' && 'YFGBS'.includes(v.len) && v.len.length === 1 && 'LMOW'.includes(v.line) && v.line.length === 1); if (!r) return null; for (const k in r) r[k] = { len: r[k].len, line: r[k].line }; x.area = r; }
@@ -7179,11 +7183,11 @@ function mgrView(s){
  return{inn:s.cur.inn,o,role:mgrRole(s,res),score,balls:b,next:(inn.dec||[]).find(d=>d.o===o)||null,done,res:done?res:null};
 }
 function mgrSet(s,c){
- const role=mgrRole(s,mgrRun(s)),f=role==='bowl'?{bowler:c.bowler,plan:c.plan,area:c.area}:role==='bat'?{aggr:c.aggr}:{};
+ const role=mgrRole(s,mgrRun(s)),f=role==='bowl'?{bowler:c.bowler,plan:c.plan,area:c.area}:role==='bat'?{aggr:c.aggr,next:typeof c.next==='string'?c.next:null}:{};
  if(!Object.values(f).some(Boolean))return s;
  const log=s.log.map(e=>({...e}));let e=log.find(x=>x.inn===s.cur.inn&&x.o===s.cur.o&&x.team===s.user);
  if(!e)log.push(e={inn:s.cur.inn,o:s.cur.o,team:s.user});
- if(f.bowler)e.bowler=f.bowler;if(f.plan)e.plan={...e.plan,...f.plan};if(f.aggr)e.aggr={...e.aggr,...f.aggr};if(f.area)e.area={...e.area,...f.area};
+ if(f.bowler)e.bowler=f.bowler;if(f.plan)e.plan={...e.plan,...f.plan};if(f.aggr)e.aggr={...e.aggr,...f.aggr};if(f.area)e.area={...e.area,...f.area};if(f.next)e.next=f.next;
  return{...s,log};
 }
 function mgrPlayOver(s){
@@ -7215,9 +7219,21 @@ function mgrFromFixture(i,o={}){
   else{const t=plan.teams.find(x=>x.name===sqA.name);ground=t&&t.ground||null;home='A'}
  }
  const user=sqA.name===TOUR.mine?'A':sqB.name===TOUR.mine?'B':null;
- return{...mgrNew({A:{name:sqA.name,ids:xiA},B:{name:sqB.name,ids:xiB},overs:plan.overs,seed:plan.seed,pitch:null,user}),fi:i,sim,rseed:plan.seed+'|fx|'+i,mseed:plan.seed+'|match|'+i,
+ let subs=null;if(user&&o['imp'+user]==null){ // single player: the manager makes the impact swap (mgrImpact), no auto swap for his team
+  const xi=user==='A'?xiA:xiB;subs=fitIds(user==='A'?sqA:sqB).filter(n=>!xi.includes(n)&&byN[n]).sort((a,b)=>Math.max(byN[b].bat,byN[b].bowl)-Math.max(byN[a].bat,byN[a].bowl)).slice(0,5);
+  sim['imp'+user]='';if(subs.length)sim['subs'+user]=subs;else subs=null}
+ return{...mgrNew({A:{name:sqA.name,ids:xiA},B:{name:sqB.name,ids:xiB},overs:plan.overs,seed:plan.seed,pitch:null,user}),fi:i,sim,subs,rseed:plan.seed+'|fx|'+i,mseed:plan.seed+'|match|'+i,
   opts:JSON.parse(JSON.stringify({...(ground?{ground,home}:{}),...(plan.opts||{}),...(pitch!=null?{pitch}:{}),toss:{batFirst:bf,winner:w},impact:{A:impOpt(sim,'A'),B:impOpt(sim,'B')}}))};
 }
+// Impact swap chosen by the manager: inName (a sub) replaces outName from the start of the current over. One swap per match.
+// Earlier balls do not change (the engine keeps every ball before the swap the same). Returns s unchanged when the swap is not allowed.
+function mgrImpactErr(s,inName,outName){
+ const u=s.user,xi=u&&s[u].ids;if(!u||!Array.isArray(s.subs)||!s.sim)return'No impact sub in this match.';if(s.sim['swap'+u])return'The impact swap is already made.';
+ if(mgrView(s).done)return'The match is over.';if(!s.subs.includes(inName)||!byN[inName])return'Choose a sub from the bench.';if(!xi.includes(outName))return'Choose a player from your XI.';
+ const os=xi.map(n=>n===outName?inName:n).filter(n=>byN[n]&&byN[n].c!=='IND').length;return os>4?'Only 4 overseas players are allowed after the swap.':''}
+function mgrImpact(s,inName,outName){
+ if(mgrImpactErr(s,inName,outName))return s;const u=s.user,sim={...s.sim,['swap'+u]:{in:inName,out:outName,inn:s.cur.inn,over:s.cur.o}};
+ return{...s,sim,opts:{...s.opts,impact:{...(s.opts&&s.opts.impact),[u]:impOpt(sim,u)}}}}
 // Stores the finished match like the simulate path (applyMatchPlay, silent) and reveals it. Needs the fixtureRun hook (m.mgrLog => opts.mgr) so TOUR.ms[i] holds this match.
 function mgrFinish(s){
  const i=s.fi;if(!TOUR||!Number.isInteger(i)||TOUR.st[i]!=='u')return false;
@@ -7252,8 +7268,10 @@ const mgvOvOf=e=>Math.floor(parseFloat(e.ov));
 function mgvWalk(s){
  const res=mgrRun(s),v=mgrView(s),inn=s.cur.inn===1?res.i1:res.i2,batL=s.cur.inn===1?res.batA:res.batA==='A'?'B':'A',bowlL=batL==='A'?'B':'A';
  const bt={},bo={},bowOrder=[],ovs={},fow=[],seen=[],runsOf=new Map();let prev=0,wd=0,part={runs:0,balls:0},last=null;
+ const imp=[]; // bowling-side impact swaps that have happened by now
  for(const e of v.balls){
   if(e.k==='IN'){seen.push(e.bat);continue}
+  if(e.k==='IMP'){if(e.side==='bowl')imp.push(e);continue}
   if(!MGV_RUNKINDS.includes(e.k))continue;
   const rr=+e.sc.split('/')[0],d=rr-prev;prev=rr;runsOf.set(e,d);
   const B=bo[e.bowl]||(bowOrder.push(e.bowl),bo[e.bowl]={n:e.bowl,b:0,r:0,w:0,m:0});
@@ -7266,16 +7284,19 @@ function mgvWalk(s){
   if(e.k==='W'){T.out=true;if(e.how!=='ro')B.w++;fow.push(`${e.sc.split('/')[1]}-${rr} (${e.bat}, ${e.ov})`);part={runs:0,balls:0}}
  }
  // batters who walk in before the next ball (openers at over 0, a new batter after a last-ball wicket) are at the crease now
- if(inn&&inn.ev){const lb=v.balls[v.balls.length-1];for(let i=lb?inn.ev.indexOf(lb)+1:0;i<inn.ev.length&&(inn.ev[i].k==='IN'||inn.ev[i].k==='IMP');i++)if(inn.ev[i].k==='IN'&&!seen.includes(inn.ev[i].bat))seen.push(inn.ev[i].bat)}
+ if(inn&&inn.ev){const lb=v.balls[v.balls.length-1];for(let i=lb?inn.ev.indexOf(lb)+1:0;i<inn.ev.length&&(inn.ev[i].k==='IN'||inn.ev[i].k==='IMP');i++){const e=inn.ev[i];if(e.k==='IN'&&!seen.includes(e.bat))seen.push(e.bat);if(e.k==='IMP'&&e.side==='bowl')imp.push(e)}}
  for(const k in ovs)if(ovs[k].b===6&&ovs[k].r===0)ovs[k].B.m++;
  const crease=seen.filter(n=>!(bt[n]&&bt[n].out));
  // ev.ns = the non-striker after the ball. At an over boundary the ends swap, so that player now faces.
  const strikerName=last&&last.k!=='W'&&crease.length>1?last.ns:null;
- return{res,v,inn,batL,bowlL,bt,bo,bowOrder,fow,seen,wd,part,last,crease,strikerName,runsOf};
+ return{res,v,inn,batL,bowlL,bt,bo,bowOrder,fow,seen,wd,part,last,crease,strikerName,runsOf,imp};
 }
 // the five the engine lets bowl (top five by bowl, specialist keeper out) plus anyone who has bowled
 const mgvBowlers=(w,s)=>{
- const t=mgrTeam(s[w.bowlL]).p,sk=t.filter(p=>p.keep).sort((a,b)=>b.fd-a.fd)[0],pool=[...t].filter(p=>p!==sk).sort((a,b)=>b.bowl-a.bowl).slice(0,5);
+ let pool;
+ if(Array.isArray(w.inn.pool)){const late=w.inn.ev.filter(e=>e.k==='IMP'&&e.side==='bowl'&&!w.imp.includes(e)).map(e=>e.in); // a sub who comes on later in this innings is not in the list yet
+  pool=w.inn.pool.filter(n=>!late.includes(n)).map(n=>byN[n]).filter(Boolean)}
+ else{const t=mgrTeam(s[w.bowlL]).p,sk=t.filter(p=>p.keep).sort((a,b)=>b.fd-a.fd)[0];pool=[...t].filter(p=>p!==sk).sort((a,b)=>b.bowl-a.bowl).slice(0,5)} // old saved result without pool
  for(const n of w.bowOrder)if(!pool.some(p=>p.n===n)&&byN[n])pool.push(byN[n]);return pool};
 function mgvWin(w){
  if(w.v.inn!==2)return null; // innings 1: no honest estimate without a par model, so null
@@ -7309,23 +7330,29 @@ function mgrToLive(s){
   bowlXI:mgrTeam(s[w.bowlL]).p.map(p=>p.n),
   balls,comm:comms};
 }
+// the batting side's standing 'next in' choice (latest log entry up to this over) while that player has not batted yet
+function mgvNext(s,w){let e=null;for(const x of s.log)if(x.inn===s.cur.inn&&x.team===s.user&&typeof x.next==='string'&&x.o<=s.cur.o&&(!e||x.o>=e.o))e=x;return e&&!w.seen.includes(e.next)?e.next:null}
 function mgrToCap(s){
  const w=mgvWalk(s),{v,bo}=w,nx=v.next,role=v.role||'bowl',cap=Math.ceil(s.overs/5);
  const pick=nx&&!v.done?nx.bowler:'',lastB=w.last?w.last.bowl:null;
  const bowlers=mgvBowlers(w,s).map(p=>{const b=bo[p.n]||{b:0,r:0,w:0},ob=b.b/6;
-  const r={id:p.n,n:p.n,kind:p.sp?'Spin':'Pace',o:mgvOv(b.b),r:b.r,w:b.w,st:Math.max(10,Math.round(100-20*ob)),quota:Math.max(0,cap-Math.ceil(ob-.001))}; // st is an estimate from overs bowled: the engine has no stamina
+  const r={id:p.n,n:p.n,kind:p.sp?'Spin':'Pace',o:mgvOv(b.b),r:b.r,w:b.w,st:Math.max(10,Math.round(100-20*ob)),swapped:w.imp.some(e=>e.out===p.n),quota:w.imp.some(e=>e.out===p.n)?0:Math.max(0,cap-Math.ceil(ob-.001))}; // swapped out by the impact sub: cannot bowl again // st is an estimate from overs bowled: the engine has no stamina
   if(p.n===lastB)r.last=true;return r});
  const sc=s.scout||[],at=w.crease.map(n=>{const p=byN[n],t=w.bt[n]||{r:0,b:0};return{id:n,n,hand:p&&p.lh?'L':'R',r:t.r,b:t.b,weak:sc.includes(n)?mgrWeak(n):null}});
  const opp=s.user?(s.user==='A'?s.B:s.A).ids:[];
  const plan={};
  for(const a of at)plan[a.id]=nx&&nx.area&&nx.area[a.id]?mgvFromArea(nx.area[a.id]):mgvCell(nx&&nx.plan?nx.plan[a.id]:''); // area if set, else the assistant's typical cell
- return{over:s.cur.o+1,room:{other:'',otherReady:false}, // room: not wired, rooms are handled by the room flow
+ const u=s.user,sw=u&&s.sim&&s.sim['swap'+u],imp=u&&Array.isArray(s.subs)?{ // single player impact card; null in rooms and old saves
+  subs:s.subs.map(n=>({id:n,n,role:mgvRole(byN[n]||{}),os:!!byN[n]&&byN[n].c!=='IND'})),
+  xi:s[u].ids.map(n=>({id:n,n,role:mgvRole(byN[n]||{}),os:!!byN[n]&&byN[n].c!=='IND'})),
+  done:sw?{in:sw.in,out:sw.out,over:sw.over+1,inn:sw.inn,on:s.cur.inn>sw.inn||w.v.balls.some(e=>e.k==='IMP'&&e.in===sw.in)}:null}:null;
+ return{over:s.cur.o+1,imp,room:{other:'',otherReady:false}, // room: not wired, rooms are handled by the room flow
   auto:false,ready:false,side:role,
   bowl:{pick,field:'balanced', // field: not wired, the engine sets its own field
    bowlers,atCrease:at,plan},
   bat:{atCrease:at.map(a=>({...a,strike:a.n===w.strikerName,agg:((nx&&nx.aggr&&nx.aggr[a.id])||0)+2})),
    yet:w.inn.bs.filter(p=>!w.seen.includes(p.n)).map(p=>({id:p.n,n:p.n,role:mgvRole(byN[p.n]||{})})),
-   needNext:false,next:null},
+   needNext:false,next:mgvNext(s,w)},
   scoutable:s.cur.inn===1&&s.cur.o===0?opp.map(n=>({id:n,n,scouted:sc.includes(n)})):[],scoutLeft:s.cur.inn===1&&s.cur.o===0?Math.max(0,MGR_SCOUT_MAX-sc.length):0} // scouting only before the first ball (mgrScout locks it after); // next batter: not wired, the engine picks the order
 }
 // Panel choices -> {bowler, area, aggr}. area/aggr are sent only when they differ from the default shown or are already in the engine's own choice for this over.
@@ -7338,6 +7365,7 @@ function mgrFromCap(s,c){
  if(Object.keys(area).length)out.area=area;
  const aggr={};for(const a of c.bat.atCrease||[]){const v=a.agg-2;if(v!==0||(nx&&nx.aggr&&a.id in nx.aggr))aggr[a.id]=v}
  if(Object.keys(aggr).length)out.aggr=aggr;
+ if(c.bat.next&&c.bat.next!==base.bat.next)out.next=c.bat.next;
  return out;
 }
 
@@ -8064,7 +8092,8 @@ function lockLand(){try{screen.orientation.lock('landscape').catch(()=>{})}catch
 function fsBtn(){const b=$id('hlFs');if(b)b.classList.toggle('hidden',!!document.fullscreenElement)}
 document.addEventListener('fullscreenchange',()=>{fsBtn();if(!document.fullscreenElement&&HL)HL.fs=false;fit()});
 ACT.hlfs=()=>{if(document.fullscreenElement){try{document.exitFullscreen()}catch{}return}const el=$id('hl');try{el.requestFullscreen().then(()=>{if(HL)HL.fs=true;lockLand();fsBtn()}).catch(()=>toast('Full screen is not available here',true))}catch{toast('Full screen is not available here',true)}};
-function sendView(){if(!isHost()||!HL||HL.slave||HL.mgr)return;const s={choose:'choose',intro:'intro',play:'highlights',end:'end',result:'result'}[HL.phase];Room.send({t:'view',screen:s,match:HL.mi,hl:HL.i,playing:HL.playing,mode:HL.mode,speed:HL.speed})}
+function sendView(){if(HL&&HL.mgr){if(HL.vk&&inRoom()&&Room.isHost)Room.send({t:'view',screen:'mgrhl',match:HL.vk,hl:HL.i,playing:HL.playing,speed:HL.speed});return} // room duel: guests follow the host's 3D controls
+ if(!isHost()||!HL||HL.slave)return;const s={choose:'choose',intro:'intro',play:'highlights',end:'end',result:'result'}[HL.phase];Room.send({t:'view',screen:s,match:HL.mi,hl:HL.i,playing:HL.playing,mode:HL.mode,speed:HL.speed})}
 function hlCtlUI(){if(UINEW){if(HL)MX.dock();return}const c=$id('hlCtl');if(!c||!HL)return;const sl=HL.slave&&RM.follow,off=sl?' off':'',pl=HL.phase==='play';
  c.innerHTML=`<button class="hlb ${HL.mom?'on':''}" data-act="hlmom" aria-label="Show moments" ${pl&&hlSeen()?'':'hidden'}>MOMENTS</button><button class="hlb" id="hlScoreBtn" data-act="hllivescore" aria-label="Scorecard" ${pl?'':'hidden'}>SCORECARD</button><button class="hlb${off}" data-act="hlpause" aria-label="Skip over" ${pl&&HL.mode==='full'?'':'hidden'}>OVER</button><button class="hlb pri${off}" data-act="hlplay" aria-label="${HL.playing?'Pause':'Play'}" ${pl?'':'hidden'}>${HL.playing?'&#10074;&#10074;':'&#9654;'}</button><button class="hlb${off}" data-act="hlskipinn" ${pl&&HL.mode==='full'?'':'hidden'}>INNINGS</button><button class="hlb${off}" data-act="hlnextw" ${pl&&HL.mode==='full'?'':'hidden'}>NEXT WKT</button><button class="hlb" id="hlImpBtn" data-act="swapOpen" aria-label="Impact sub" ${pl&&swapSide()?'':'hidden'}>IMPACT</button><button class="hlb${off}" data-act="hlfast" ${pl&&HL.mode==='full'?'':'hidden'}>${HL.speed}&times;</button><button class="hlb${off}" data-act="hlhighlights" ${pl&&HL.mode==='full'?'':'hidden'}>HIGHLIGHTS</button><button class="hlb${off}" data-act="hlspeed" aria-label="Highlight speed" ${pl&&HL.mode==='highlights'?'':'hidden'}>${HL.speed}&times;</button><button class="hlb${off}" data-act="hlprev" aria-label="Previous moment" ${pl&&HL.mode==='highlights'?'':'hidden'}>&#9664;&#9664;</button><button class="hlb${off}" data-act="hlnext" aria-label="Next moment" ${pl&&HL.mode==='highlights'?'':'hidden'}>&#9654;&#9654;</button><button class="hlb" data-act="hlfs" aria-label="Full screen">&#9974;</button><button class="hlb" data-act="hlexit" aria-label="Leave match">EXIT</button>`}
 const MOM_FILTERS=[['all','All'],['w','Wickets'],['4','4s'],['6','6s'],['ms','Milestones'],['key','Key moments']];
@@ -8263,11 +8292,11 @@ function hlJump(k){if(!HL||HL.phase!=='play'||hlSlaved())return;HL.i=clamp(k,0,H
 ACT.hlnext=()=>HL&&hlJump(HL.i+1);ACT.hlprev=()=>HL&&hlJump(HL.i-1);
 ACT.hlgo=el=>{if(!HL)return;const hi=+el.dataset.a;if(HL.list===HL.high)hlJump(hi);else{const target=HL.high[hi],idx=HL.list.indexOf(target);if(idx>=0)hlJump(idx)}};
 ACT.hlmomf=el=>{if(!HL)return;HL.momFilter=el.dataset.a||'all';hlMomUI()};
-ACT.hlspeed=()=>{if(!HL)return;const L=[1,2,4,.5],i=L.indexOf(HL.speed);HL.speed=L[(i+1)%L.length];const g=GL();if(g&&typeof g.setSpeed==='function')try{g.setSpeed(HL.speed)}catch{}hlCtlUI();sendView()};
+ACT.hlspeed=()=>{if(!HL||hlSlaved())return;const L=[1,2,4,.5],i=L.indexOf(HL.speed);HL.speed=L[(i+1)%L.length];const g=GL();if(g&&typeof g.setSpeed==='function')try{g.setSpeed(HL.speed)}catch{}hlCtlUI();sendView()};
 ACT.hlmom=()=>{if(!HL||!hlSeen())return;HL.mom=!HL.mom;hlMomUI()};
 ACT.hlskip=()=>{if(!HL||hlSlaved())return;hlEnd()};
 function closePlayer(quiet){if(!HL)return;if(HL.mgr&&HL.wid)BUS.emit('mgrWatchEnd',{id:HL.wid});try{screen.orientation.unlock()}catch{}HL.tok++;if(RM.imp){const r=RM.imp.res;RM.imp=null;try{r&&r()}catch{}}RM.impView=null;if(RM.so){const r=RM.so.res;RM.so=null;try{r&&r()}catch{}}RM.soView=null;RM.swView=null;const g=GL();try{g&&g.stop()}catch{};if(document.fullscreenElement&&HL.fs){try{document.exitFullscreen()}catch{}}
- const mg=HL.mgr;clearTimeout(HL.banT);$id('hl').classList.remove('on');$id('hlStage').innerHTML='';if(UINEW)MX.close();document.body.classList.remove('in-hl');HL=null;if(!UINEW)bgGL();
+ const mg=HL.mgr,vk=HL.vk;if(mg&&vk&&inRoom()&&Room.isHost)Room.send({t:'view',screen:'mgrend',match:vk,hl:null,playing:false});clearTimeout(HL.banT);$id('hl').classList.remove('on');$id('hlStage').innerHTML='';if(UINEW)MX.close();document.body.classList.remove('in-hl');HL=null;if(!UINEW)bgGL();
  if(mg){$id('hl').classList.remove('mgr');return} // manager highlights are local: no room message, no page change
  if(isHost())Room.send({t:'view',screen:'fixtures',match:null,hl:null,playing:false});
  chrome();if(!quiet&&S.page!=='title')refresh()}
@@ -8275,9 +8304,14 @@ function closePlayer(quiet){if(!HL)return;if(HL.mgr&&HL.wid)BUS.emit('mgrWatchEn
 // m = mgrRun result, list = its events in order. Local to this client: no room message. No WebGL: nothing opens.
 function mgrWatch(o){const g=GL();if(!UINEW||!g||!o||!o.m||!Array.isArray(o.list)||!o.list.length){if(o&&o.id)BUS.emit('mgrWatchEnd',{id:o.id});return}if(HL)closePlayer(true);closeModal();
  HL={mi:-1,m:o.m,high:o.list,list:o.list,i:0,playing:true,speed:1,mode:o.full?'full':'highlights',phase:'play',tok:0,mom:false,momFilter:'all',slave:false,replay:true,fs:false,cur:null,overBoundaries:{},mgr:true,overs:o.overs,wid:o.id||0};
+ if(inRoom()&&typeof RM!=='undefined'&&RM.mgr){HL.vk=String(o.fi)+'|'+(innOf(o.m,o.list[0])===o.m.i1?1:2)+'|'+parseOv(o.list[0]).o} // same key on every client for this over; a guest becomes a follower when the host's first message for it arrives
  MX.open({m:o.m,spec:false,em:EMO()});$id('hl').classList.add('on','mgr'); document.body.classList.add('in-hl'); // mgr: no rotate card, so a phone held upright can still Skip
  try{g.init($id('hlGL'))}catch(e){console.warn(e)}if(typeof o.fi==='number')setGroundFor(o.fi);else{try{g.setGround&&g.setGround(null)}catch(e){console.warn(e)}}
  fsBtn();hlStart()}
+// guest in a room duel: apply the host's speed, pause and ball to the same over; the host closing ends it here too
+function mgrApplyView(v){if(!HL||!HL.mgr||HL.vk!==v.match)return;HL.slave=true;if(v.screen==='mgrend'){closePlayer(true);return}
+ const g=GL();if([.5,1,2,4].includes(v.speed)){HL.speed=v.speed;if(g&&typeof g.setSpeed==='function')try{g.setSpeed(HL.speed)}catch{}}
+ const idx=clamp(+v.hl||0,0,HL.list.length-1),ch=idx!==HL.i;HL.i=idx;HL.playing=!!v.playing;if(g){try{g.pause(!HL.playing)}catch{}}hlCtlUI();if(ch){HL.tok++;try{g&&g.stop()}catch{};hlRun(HL.tok)}}
 BUS.on('mgrWatch',mgrWatch);BUS.on('mgrWatchClose',()=>{if(HL&&HL.mgr)closePlayer(true)});
 
 // ---------- reactions ----------
@@ -8528,6 +8562,7 @@ function onGuestTeam(from,t){if(!validPeerId(from))return;const mem=Room.members
  RM.guestTeams[from]={name:t.name,ids:ids.slice(),owner,ownerId:from};Room.send({t:'teamResult',to:from,ok:true,reason:''});pushState();toast(`${owner} submitted ${t.name}`);chrome();if(['friends','squad','fixtures'].includes(S.page))refresh()}
 function applyReveal(upto){if(!TOUR)return;RM.revUpto=Math.max(RM.revUpto||0,upto);let ch=false;for(let i=0;i<upto&&i<TOUR.st.length;i++)if(TOUR.st[i]!=='r'&&TOUR.ms[i]&&TOUR.ms[i].i1){TOUR.st[i]='r';ch=true}if(ch){syncRoomKnockouts();saveTour();chrome();if(!HL)refresh()}}
 function applyView(v){if(!TOUR||!RM.follow||isHost())return;
+ if(v.screen==='mgrhl'||v.screen==='mgrend'){mgrApplyView(v);return}
  if(v.screen==='xi'){if(HL&&HL.slave)closePlayer(true);if(S.page!=='xi')go('xi');return}
  if(v.screen==='fixtures'){if(HL&&HL.slave)closePlayer();return}
  const mi=v.match;if(typeof mi!=='number'||!TOUR.ms[mi])return;
@@ -10132,7 +10167,7 @@ function makeXIScreen(lib,fx,kit,sh){
    side=[html`<${PitchCard} v=${v} act=${act} key="p"/>`,html`<${SetupCard} v=${v} act=${act} key="s"/>`,solo?html`<${Opp} v=${v} key="o"/>`:html`<${Owners} v=${v} key="w"/>`,
     solo?html`<${Button} kind="ghost" key="d" testId="xi-auto" onClick=${()=>act(()=>ACT.startRoomDefaults())}>Auto-pick my XI and play<//>`:null];
   }else{
-   main=html`<${Waiting} v=${v}/>`;
+   main=html`<${Waiting} v=${v}/>${v.host?html`<${HostActs} v=${v} act=${act}/>`:null}`; // host not in this match still starts it
    side=[html`<${PitchCard} v=${v} act=${act} key="p"/>`,html`<${Owners} v=${v} key="w"/>`];
   }
   return html`<main class="x-wrap xi-wrap" data-test="xi-main" data-phase=${phase}>
@@ -11411,7 +11446,8 @@ function makeMgrLiveScreen(lib,fx,kit,sh){
       ${cm.length?html`<ol class="mg-cm">${cm.map(c=>html`<li class=${c.k} data-test="mgr-comm-row"><b>${c.ov}</b><span>${c.t}</span></li>`)}</ol>`:html`<p class="mg-yet" data-test="mgr-hl-none">Nothing yet.</p>`}</div>
     </section>
     ${noTac?null:html`<aside class="mg-pane mg-slot" id="mg-t-p-tactics" role="tabpanel" aria-labelledby="mg-t-tactics" data-on=${tab==='tactics'?'1':'0'} data-test="mgr-captain-slot">
-     ${waiting?html`<${WaitingP} d=${wd} onUnlock=${()=>mgrRoomPlan(undefined,false)} onForce=${mgrRoomForce}/>`:html`<${Tactics} key=${live?S.me.side+st.cur.inn+'-'+st.cur.o+'-'+(st.scout||[]).join('|'):S.me.side} C=${live?mgrToCap(st):capData(S)} noAuto=${room} onChange=${room?()=>{}:live?tact:null} onScout=${live&&typeof mgrScout==='function'?scSet:null} onReady=${room?C=>mgrRoomPlan(mgrFromCap(RM.mgr.st,C),true):live?C=>setSt(x=>mgrPlayOver(mgrSet(x,mgrFromCap(x,C)))):null}/>`}
+     ${waiting?html`<${WaitingP} d=${wd} onUnlock=${()=>mgrRoomPlan(undefined,false)} onForce=${mgrRoomForce}/>`:html`<${Tactics} key=${live?S.me.side+st.cur.inn+'-'+st.cur.o+'-'+(st.scout||[]).join('|')+(st.sim&&st.user&&st.sim['swap'+st.user]?'-imp':''):S.me.side} C=${live?mgrToCap(st):capData(S)} noAuto=${room}
+       onImpact=${live&&!room&&typeof mgrImpact==='function'?(i,o)=>{const e=mgrImpactErr(st,i,o);if(!e)setSt(x=>mgrImpact(x,i,o));return e}:null} onChange=${room?()=>{}:live?tact:null} onScout=${live&&typeof mgrScout==='function'?scSet:null} onReady=${room?C=>mgrRoomPlan(mgrFromCap(RM.mgr.st,C),true):live?C=>setSt(x=>mgrPlayOver(mgrSet(x,mgrFromCap(x,C)))):null}/>`}
      ${room&&M.side&&!over?html`<p class="mg-yet" data-test="mgr-ready-opp">${st[oppSide].name} ${M.ready[M.side==='A'?'B':'A']?'is ready':'is planning'}.</p>`:null}</aside>`}
    </div>
    ${cap0?html`<${Sheet} open=${scOpen} onClose=${()=>setAskSc(false)} label="Scout before the match" testId="mgr-scout-sheet"><p class="mg-yet">Pick up to 3 opponents. You see their weak areas while you plan.</p><${Button} testId="mgr-scout-done" onClick=${()=>setAskSc(false)}>${cap0.scoutLeft<3?'Start match':'Skip scouting'}<//><${Scout} S=${cap0} pick=${scPick}/><//>`:null}
@@ -11589,10 +11625,26 @@ function makeMgrTactics(lib,fx,kit){
    <p class="mt-p"><b>${cur.quota}</b> ${cur.quota===1?'over':'overs'} left of 4.</p>
    <${Sheet} open=${open} onClose=${()=>setOpen(false)} label="Choose the bowler" testId="mgr-bowler-sheet">
     <h2 class="mt-sh-t">Bowler for over ${B.over}</h2>
-    <ul class="mt-pick">${B.bowlers.map(x=>{const no=x.quota<=0?'Quota done':x.last?'Bowled the last over':'';
+    <ul class="mt-pick">${B.bowlers.map(x=>{const no=x.swapped?'Replaced by the impact sub':x.quota<=0?'Quota done':x.last?'Bowled the last over':'';
      return html`<li><button type="button" class="mt-opt" aria-pressed=${x.id===B.pick} disabled=${!!no} data-test="mgr-bowler-opt" data-id=${x.id} onClick=${()=>{set(x.id);setOpen(false)}}>
       <b>${x.n}</b><small>${no||(x.kind+'. '+x.o+'-'+x.r+'-'+x.w+'. Stamina '+x.st+'%, '+mgrTire(x.st)+'. '+x.quota+' left.')}</small></button></li>`})}</ul>
    <//></section>`};
+
+ // Impact player (single player): one swap per match, from the start of this over. go(in,out) returns '' or an error text.
+ const Impact=({I,over,go})=>{
+  const [open,setOpen]=useState(false),[pin,setIn]=useState(''),[pout,setOut]=useState(''),[err,setErr]=useState('');
+  const d=I.done,opt=(x,cur,set,t)=>html`<li><button type="button" class="mt-opt" aria-pressed=${x.id===cur} data-test=${t} data-id=${x.id} onClick=${()=>{set(x.id);setErr('')}}><b>${x.n}</b><small>${x.role}${x.os?'. Overseas':''}</small></button></li>`;
+  return html`<section class="mt-card" data-test="mgr-imp-card" aria-label="Impact player">
+   <h3 class="mt-hd">Impact player</h3>
+   ${d?html`<p class="mt-p" data-test="mgr-imp-done"><b>${d.in}</b> replaces <b>${d.out}</b> from over ${d.over}, innings ${d.inn}.${d.on?'':' The swap waits until '+d.out+' is not batting or bowling.'}</p>`
+    :html`<div class="mt-bw"><p class="mt-p">You have ${I.subs.length} subs. One swap per match.</p><${Button} kind="ghost" testId="mgr-imp-open" onClick=${()=>setOpen(true)}>Swap<//></div>`}
+   ${d?null:html`<${Sheet} open=${open} onClose=${()=>setOpen(false)} label="Impact swap" testId="mgr-imp-sheet">
+    <h2 class="mt-sh-t">Impact swap from over ${over}</h2>
+    <h3 class="mt-hd">Bring on</h3><ul class="mt-pick">${I.subs.map(x=>opt(x,pin,setIn,'mgr-imp-in'))}</ul>
+    <h3 class="mt-hd">Take off</h3><ul class="mt-pick">${I.xi.map(x=>opt(x,pout,setOut,'mgr-imp-out'))}</ul>
+    ${err?html`<p class="mt-p" role="alert" data-test="mgr-imp-err">${err}</p>`:null}
+    <${Button} testId="mgr-imp-go" disabled=${!pin||!pout} onClick=${()=>{const e=go(pin,pout);if(e)setErr(e);else setOpen(false)}}>Make the swap<//>
+   <//>`}</section>`};
 
  const Field=({B,set})=>{
   const f=MGR_FIELDS.find(x=>x.k===B.field)||MGR_FIELDS[0];
@@ -11629,7 +11681,7 @@ function makeMgrTactics(lib,fx,kit){
   const arrows=(e,id)=>{const d=e.key==='ArrowRight'||e.key==='ArrowDown'?1:e.key==='ArrowLeft'||e.key==='ArrowUp'?-1:0;if(!d)return;e.preventDefault();
    const x=T.atCrease.find(y=>y.id===id),n=Math.max(0,Math.min(4,x.agg+d));setAgg(id,n);const el=e.currentTarget.querySelector('[data-i="'+n+'"]');if(el)el.focus()};
   return html`<div class="mt-root">
-   ${T.needNext?html`<section class="mt-card alert" data-test="mgr-next-card"><h3 class="mt-hd">Wicket</h3><p class="mt-p">${T.next?'Next in: ':'A batter is out. Choose who comes in.'}${T.next?html`<b data-test="mgr-next-name">${T.yet.find(y=>y.id===T.next).n}</b>`:null}</p>
+   ${T.needNext||T.yet.length?html`<section class=${'mt-card'+(T.needNext?' alert':'')} data-test="mgr-next-card"><h3 class="mt-hd">${T.needNext?'Wicket':'Next batter'}</h3><p class="mt-p">${T.next?'Next in at a wicket: ':T.needNext?'A batter is out. Choose who comes in.':'At a wicket the next in the order comes in: '+(T.yet[0]?T.yet[0].n:'')+'.'}${T.next&&T.yet.find(y=>y.id===T.next)?html`<b data-test="mgr-next-name">${T.yet.find(y=>y.id===T.next).n}</b>`:null}</p>
      <${Button} testId="mgr-next-open" onClick=${()=>setOpen(true)}>${T.next?'Change next batter':'Pick next batter'}<//></section>`:null}
    ${T.atCrease.map(x=>html`<section class="mt-card mt-bt" data-test="mgr-bat-card" aria-label=${'Plan for '+x.n}>
     <div class="mt-bt-h"><h4>${x.n}${x.strike?html`<small>ON STRIKE</small>`:null}</h4><span>${x.r}<small>${x.b} balls</small></span></div>
@@ -11644,7 +11696,7 @@ function makeMgrTactics(lib,fx,kit){
  const Scout=({S,pick})=>html`<section class="mt-card" aria-label="Scout the opposition"><h3 class="mt-hd">Scout (${S.scoutLeft} left)</h3>
    <ul class="mt-pick mt-scout" data-test="mgr-scout">${S.scoutable.map((x,i)=>html`<li><button type="button" class="mt-opt" aria-pressed=${x.scouted} disabled=${!x.scouted&&S.scoutLeft<1} data-test=${'mgr-scout-'+i} onClick=${()=>pick(i)}><b>${x.n}</b><small>${x.scouted?'Scouted':'Scout'}</small></button></li>`)}</ul></section>`;
 
- const Tactics=({C,onChange,onReady,onScout,noAuto})=>{ // noAuto: online duel, no Auto play switch
+ const Tactics=({C,onChange,onReady,onScout,onImpact,noAuto})=>{ // noAuto: online duel, no Auto play switch; onImpact(in,out): single player impact swap
   const [S,setS]=useState(()=>JSON.parse(JSON.stringify(C||MGR_CAP_SAMPLE)));
   const up=fn=>setS(s=>{const n=JSON.parse(JSON.stringify(s));fn(n);if(onChange)onChange(n);return n});
   const bowl=S.side==='bowl';
@@ -11653,6 +11705,7 @@ function makeMgrTactics(lib,fx,kit){
   return html`<div class="mt-root" data-test="mgr-tactics" data-side=${S.side}>
    <p class="mt-ttl"><b>${bowl?'You are bowling':'You are batting'}</b><span>Plan for over ${S.over}.${S.room&&S.room.other?' Nothing is played until both captains are ready.':S.scoutable&&S.scoutable.length?' Scout up to 3 opponents before the first ball.':''}</span></p>
    ${onScout&&S.scoutable&&S.scoutable.length&&S.over<=1?html`<${Scout} S=${S} pick=${pick}/>`:null}
+   ${onImpact&&S.imp?html`<${Impact} I=${S.imp} over=${S.over} go=${onImpact}/>`:null}
    ${bowl?html`<${Bowler} B=${{...S.bowl,over:S.over}} set=${id=>edit(n=>{n.bowl.pick=id})}/>
     <${Field} B=${S.bowl} set=${k=>edit(n=>{n.bowl.field=k})}/>
     <${Plan} B=${S.bowl} set=${(id,v)=>edit(n=>{n.bowl.plan[id]=v})}/>`
