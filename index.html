@@ -1097,6 +1097,8 @@ html.mobile-ui button.sq-tag.inj-tag{min-height:44px;min-width:44px;padding:0 12
 #mx .mx-react{position:absolute;right:calc(var(--sa-r) + var(--pad));bottom:calc(var(--sa-b) + var(--bug) + 16px);width:calc(4*var(--btn) + 18px);display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;z-index:3}
 #mx.mx-side-open .mx-react{display:none}
 #mx .mx-em{font-size:20px;min-width:var(--btn)}
+#mx .mx-emt{display:none;font-size:20px;min-width:var(--btn)}
+@media (orientation:portrait) and (max-width:700px){#hl.mgr #mx .mx-emt{display:inline-flex}#hl.mgr #mx .mx-react:not(.mx-open) .mx-em{display:none}}
 #mx .mx-conf{position:absolute;inset:0;overflow:hidden;z-index:9}
 #mx .mx-conf i{position:absolute;top:-12px;width:8px;height:14px;border-radius:2px;animation:mx-fall 3s linear both}
 @keyframes mx-fall{to{transform:translate3d(0,110vh,0) rotate(540deg)}}
@@ -1110,6 +1112,8 @@ html.mobile-ui button.sq-tag.inj-tag{min-height:44px;min-width:44px;padding:0 12
 @media (max-height:520px){#mx.mx-dock-on .mx-top{opacity:0;transition:opacity var(--d-fast) var(--e-out)}}
 #mx .mx-ban::before{content:"";position:absolute;top:10px;right:12px;width:10px;height:10px;border-radius:50%;background:var(--ev,var(--wkt))}
 #mx .mx-bug-x::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--ev,var(--acc))}
+/* manager over highlights (ui.js mgrWatch): no rotate card, so a phone held upright can Skip back to READY */
+#hl.on.mgr~#rotate{display:none}
 
 /* CREASE KINGS new UI: app shell, Title, Mode select. Tokens and kit styles are in tokens.css.
    Only transform and opacity animate. Animations use fill-mode "backwards" on anything the pointer layer moves, because a held end frame would block the tilt. */
@@ -5988,13 +5992,34 @@ function planGrounds(teams,seed){
  const rr=rng(seed+'|grounds');
  return out.map((g,i)=>{if(g)return g;const free=GROUNDS.filter(x=>!used.has(x.id)&&(!x.team||x.second)),pool=free.length?free:GROUNDS,pick=pool[Math.floor(rr()*pool.length)];used.add(pick.id);return pick});
 }
+// Circle-method rounds per meeting (each team plays at most once per round), then a search over round order and each round's first/last match
+// so consecutive fixtures share no team, across rounds and meetings. 2-4 teams cannot reach 0: it keeps the fewest back-to-backs found. No RNG.
+function spreadLeague(by,n,meet){
+ const m=n+n%2,blocks=[],hit=(a,b)=>a&&(a.teamA===b.teamA||a.teamA===b.teamB||a.teamB===b.teamA||a.teamB===b.teamB)?1:0;
+ for(let r=0;r<meet;r++){const t=[...Array(m).keys()],rs=[];
+  for(let k=0;k<m-1;k++){const rd=[];for(let x=0;x<m/2;x++){const a=Math.min(t[x],t[m-1-x]),b=Math.max(t[x],t[m-1-x]);if(b<n)rd.push(by[r+'|'+a+'|'+b])}rs.push(rd);t.splice(1,0,t.pop())}
+  blocks.push(rs)}
+ let best=null,bestC=Infinity,nodes=0;const seq=[],used=[];
+ const go=(bi,prev,c)=>{
+  if(c>=bestC||++nodes>5e4)return;
+  const rs=blocks[bi];if(!rs){best=seq.flat();bestC=c;return}
+  if(used.length===rs.length){const u=used.splice(0);go(bi+1,prev,c);used.push(...u);return}
+  for(let k=0;k<rs.length&&bestC;k++){if(used.includes(k))continue;const rd=rs[k],fs=[...rd].sort((a,b)=>hit(prev,a)-hit(prev,b));
+   for(const f of fs)for(const l of rd){if(rd.length>1&&l===f)continue;
+    seq.push(rd.length>1?[f,...rd.filter(x=>x!==f&&x!==l),l]:[f]);used.push(k);go(bi,l,c+hit(prev,f));used.pop();seq.pop();if(!bestC)return}}
+ };
+ go(0,null,0);return best;
+}
 function planTournament(teams,seed,overs,rounds,opts={}){
  const fixtures=[],gs0=planGrounds(teams,String(seed));
  const meet=(opts.doubleRR===undefined?teams.length<=10:!!opts.doubleRR)?rounds*2:rounds; // home and away for up to 10 teams (doubleRR:false turns it off)
+ const by={};
  for(let r=0;r<meet;r++)for(let i=0;i<teams.length;i++)for(let j=i+1;j<teams.length;j++){
   const homeI=((r+i+j)%2===0),g=gs0[homeI?i:j];
-  fixtures.push({i:fixtures.length,label:'League '+(fixtures.length+1),ko:false,teamA:teams[i].name,teamB:teams[j].name,home:teams[homeI?i:j].name,ground:g?g.id:null});
+  fixtures.push(by[r+'|'+i+'|'+j]={i:fixtures.length,label:'League '+(fixtures.length+1),ko:false,teamA:teams[i].name,teamB:teams[j].name,home:teams[homeI?i:j].name,ground:g?g.id:null});
  }
+ // opts.spread (new tournaments only): same fixtures, reordered so no team plays two in a row. Old plans have no flag and keep the i<j order, so saves rebuild the same plan.
+ if(opts.spread&&fixtures.length>1){spreadLeague(by,teams.length,meet).forEach((fx,k)=>{fx.i=k;fx.label='League '+(k+1);fixtures[k]=fx})}
  if(teams.length>=4){
   fixtures.push({i:fixtures.length,label:'Semi-final 1',ko:true,teamA:null,teamB:null,seedFrom:['tb',0,3]});
   fixtures.push({i:fixtures.length,label:'Semi-final 2',ko:true,teamA:null,teamB:null,seedFrom:['tb',1,2]});
@@ -6076,12 +6101,14 @@ const Room = {
   isHost: false, code: '', myId: '', members: [],
   ID_PREFIX: 'creasekings-v1-',
   // Protocol version: raise it when a message changes in a way an older page cannot read. Host and guest must match (hello carries it, host answers with 'ver').
-  VERSION: 3, OLD_MSG: 'Your page is out of date. Reload to join.', _verCb: null,
+  VERSION: 4, OLD_MSG: 'Your page is out of date. Reload to join.', _verCb: null,
   ALPHABET: 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789',
   EMOJI: ['👏', '🔥', '😱', '😂', '🏏', '🎉', '😭', '💯'],
   MAX_BYTES: 200 * 1024, MAX_GUESTS: 12, TIMEOUT_MS: 12000, RATE_N: 20, RATE_MS: 5000,
   _peer: null, _conns: new Map(), _hostConn: null, _h: {}, _lobby: null, _last: {},
   _leaving: false, _joinedAs: '', _myName: '',
+  // Seats follow the device profile: pid (16 hex chars, sent only in 'hello', never relayed) -> the member id of that guest's first connection.
+  pid: '', _seats: {}, _want: null,
 
   // ---------- events ----------
   on(type, fn) { (this._h[type] = this._h[type] || []).push(fn); return () => this.off(type, fn); },
@@ -6101,6 +6128,7 @@ const Room = {
   _parse(raw) { // JSON.parse that drops prototype-polluting keys
     return JSON.parse(raw, (k, v) => (k === '__proto__' || k === 'constructor' || k === 'prototype') ? undefined : v);
   },
+  isPid(p) { return typeof p === 'string' && /^[0-9a-f]{16}$/.test(p); },
   _isNum(x, lo, hi) { return typeof x === 'number' && Number.isFinite(x) && x >= lo && x <= hi; },
   _ids(a, max = 25) {
     if (!Array.isArray(a) || a.length > max) return null;
@@ -6184,11 +6212,15 @@ const Room = {
       switch (m.t) {
         case 'hello': {
           if (m.name != null && (typeof m.name !== 'string' || m.name.length > 40)) return null;
-          return { t: 'hello', name: this.cleanName(m.name, 'Guest'), v: Number.isInteger(m.v) && m.v >= 0 && m.v < 10000 ? m.v : 0 };
+          if (m.pid != null && !this.isPid(m.pid)) return null;
+          const o = { t: 'hello', name: this.cleanName(m.name, 'Guest'), v: Number.isInteger(m.v) && m.v >= 0 && m.v < 10000 ? m.v : 0 };
+          if (m.pid != null) o.pid = m.pid;
+          return o;
         }
         case 'ver': {
           if (!Number.isInteger(m.v) || m.v < 0 || m.v >= 10000) return null;
-          return { t: 'ver', v: m.v };
+          if (m.id != null && (typeof m.id !== 'string' || !m.id || m.id.length > 80)) return null;
+          return m.id != null ? { t: 'ver', v: m.v, id: m.id } : { t: 'ver', v: m.v }; // id: the seat id the host gave this guest
         }
         case 'badver': {
           return { t: 'badver' };
@@ -6222,7 +6254,7 @@ const Room = {
           if (![5, 10, 20, 50].includes(m.overs) || ![1, 2].includes(m.rounds)) return null;
           if (!Array.isArray(m.teams) || m.teams.length < 2 || m.teams.length > 16) return null;
           const teams = []; for (const t of m.teams) { const x = this._team(t, true); if (!x) return null; teams.push(x); }
-          return { t: 'tour', seed: m.seed, overs: m.overs, rounds: m.rounds, level: m.level === 'ipl' ? 'ipl' : 'intl', physicsBat: m.physicsBat === true, fmt: m.fmt === 2 ? 2 : 1, teams }; // fmt 1 = single round robin (old saves), 2 = home and away
+          return { t: 'tour', seed: m.seed, overs: m.overs, rounds: m.rounds, level: m.level === 'ipl' ? 'ipl' : 'intl', physicsBat: m.physicsBat === true, spread: m.spread === true, fmt: m.fmt === 2 ? 2 : 1, teams }; // fmt 1 = single round robin (old saves), 2 = home and away
         }
         case 'xi': {
           if (!this._isNum(m.fi, 0, 500) || !Number.isInteger(m.fi)) return null;
@@ -6371,17 +6403,23 @@ const Room = {
   _pub() { return this.members.map(m => ({ id: m.id, name: m.name, host: m.host })); },
 
   // ---------- host ----------
-  create(name) {
+  create(name, code, seats) {
     if (!this.available) return Promise.reject(new Error('Multiplayer is not available (PeerJS failed to load).'));
+    if (code == null && this._want) { code = this._want.code; seats = this._want.seats; }
+    this._want = null;
+    const fixed = typeof code === 'string' && /^[A-HJ-NP-Z2-9]{6}$/.test(code) ? code : '';
     this.leave();
+    this._seats = {};
+    if (fixed && seats && typeof seats === 'object') Object.keys(seats).slice(0, 64).forEach(k => { if (this.isPid(k) && typeof seats[k] === 'string' && seats[k] && seats[k].length <= 80) this._seats[k] = seats[k]; });
     this._leaving = false; this._myName = this.cleanName(name, 'Host');
     return new Promise((resolve, reject) => {
       let tries = 0, done = false, timer = null;
       const fail = e => { if (done) return; done = true; clearTimeout(timer); this._teardown(); reject(e instanceof Error ? e : new Error(String(e))); };
-      timer = setTimeout(() => fail(new Error('Could not reach the matchmaking server in time. Check your connection.')), this.TIMEOUT_MS);
+      // a reload: the server frees the old id a few seconds after the old page closed, so the same code is tried again (8 tries, 2 s apart)
+      timer = setTimeout(() => fail(new Error('Could not reach the matchmaking server in time. Check your connection.')), this.TIMEOUT_MS + (fixed ? 16000 : 0));
       const attempt = () => {
         tries++;
-        const code = this.makeCode(), id = this.ID_PREFIX + code;
+        const code = fixed || this.makeCode(), id = this.ID_PREFIX + code;
         let peer;
         try { peer = new Peer(id); } catch (e) { return fail(new Error('Could not start multiplayer: ' + (e.message || e))); }
         this._peer = peer;
@@ -6402,6 +6440,7 @@ const Room = {
           if (!done) {
             if (err.type === 'unavailable-id') {
               try { peer.destroy(); } catch (e) { /* ignore */ }
+              if (fixed) return tries < 8 ? void setTimeout(() => { if (!done) attempt(); }, 2000) : fail(new Error('Room ' + fixed + ' is still in use. Wait a minute and try again, or open a new room.'));
               if (tries < 5) return attempt();
               return fail(new Error('Could not find a free room code. Try again.'));
             }
@@ -6424,7 +6463,7 @@ const Room = {
   },
   _hostAccept(conn) {
     if (!this.isHost) return;
-    const rec = { conn, name: null, stamps: [] };
+    const rec = { conn, name: null, id: '', stamps: [] };
     conn.on('data', raw => this._hostData(rec, raw));
     conn.on('close', () => this._hostDrop(rec));
     conn.on('error', e => { console.debug('Room guest conn error', e); this._hostDrop(rec); });
@@ -6440,7 +6479,6 @@ const Room = {
     let m; try { m = this._parse(raw); } catch (e) { console.debug('Room: bad JSON dropped'); return; }
     m = this.validate(m, false);
     if (!m) { console.debug('Room: invalid guest message dropped'); return; }
-    const id = rec.conn.peer;
     if (m.t === 'hello') {
       if (rec.name != null) return; // only the first hello counts
       if (m.v !== this.VERSION) { // a page of another version cannot read our messages: say so and let go
@@ -6448,15 +6486,19 @@ const Room = {
         this._status('A guest could not join: their page is out of date (they must reload).');
         setTimeout(() => { try { rec.conn.close(); } catch (e) { /* ignore */ } }, 400); return;
       }
+      // a guest with a known profile gets its old seat id back (reload); a new profile keeps its first connection id
+      const id = (m.pid && this._seats[m.pid]) || rec.conn.peer;
       if (this._conns.size >= this.MAX_GUESTS && !this._conns.has(id)) { this._wire(rec.conn, JSON.stringify({ t: 'full' })); try { rec.conn.close(); } catch (e) { /* ignore */ } return; }
+      if (m.pid && !this._seats[m.pid] && Object.keys(this._seats).length < 64) this._seats[m.pid] = id;
       const old = this._conns.get(id);
       if (old && old !== rec) { old.replaced = true; try { old.conn.close(); } catch (e) { /* ignore */ } }
-      rec.name = m.name; this._conns.set(id, rec);
-      this._wire(rec.conn, JSON.stringify({ t: 'ver', v: this.VERSION }));
+      rec.name = m.name; rec.id = id; this._conns.set(id, rec);
+      this._wire(rec.conn, JSON.stringify({ t: 'ver', v: this.VERSION, id }));
       this.members = this.members.filter(x => x.id !== id).concat([{ id, name: rec.name, host: false }]);
       this._membersChanged(rec); return;
     }
     if (rec.name == null) { console.debug('Room: message before hello dropped'); return; }
+    const id = rec.id;
     if (m.t === 'react') { // relay to everyone else, tagged with the sender's name
       m.from = rec.name;
       const s = JSON.stringify(m);
@@ -6465,7 +6507,7 @@ const Room = {
     this._emit('msg', m, id);
   },
   _hostDrop(rec) {
-    const id = rec.conn.peer;
+    const id = rec.id || rec.conn.peer;
     if (rec.replaced || this._conns.get(id) !== rec) return;
     this._conns.delete(id);
     this.members = this.members.filter(x => x.id !== id);
@@ -6520,8 +6562,9 @@ const Room = {
           this.isHost = false; this.code = code;
           this.members = [];
           // wait for the host's 'ver' answer before the join counts as done
-          this._verCb = { ok: () => { if (done) return; done = true; clearTimeout(timer); this._verCb = null; this._status('Joined room ' + code); resolve(); }, bad: msg => { this._verCb = null; fail(new Error(msg || this.OLD_MSG)); } };
-          this._wire(conn, JSON.stringify({ t: 'hello', name: this._myName, v: this.VERSION }));
+          this._verCb = { ok: v => { if (done) return; if (v && v.id) this.myId = v.id; done = true; clearTimeout(timer); this._verCb = null; this._status('Joined room ' + code); resolve(); }, bad: msg => { this._verCb = null; fail(new Error(msg || this.OLD_MSG)); } };
+          const hello = { t: 'hello', name: this._myName, v: this.VERSION }; if (this.isPid(this.pid)) hello.pid = this.pid;
+          this._wire(conn, JSON.stringify(hello));
         });
         conn.on('data', raw => this._guestData(conn, raw));
         conn.on('close', () => { if (this._hostConn !== conn) return; if (!done) return fail(new Error('Could not connect to the room.')); if (!this._leaving) { this._closed('Host left the room'); } });
@@ -6538,7 +6581,7 @@ const Room = {
     if (!m) { console.debug('Room: invalid host message dropped'); return; }
     if (this._verCb) { // still waiting for the version answer
       const cb = this._verCb;
-      if (m.t === 'ver' && m.v === this.VERSION) cb.ok(); else cb.bad();
+      if (m.t === 'ver' && m.v === this.VERSION) cb.ok(m); else cb.bad();
       return;
     }
     if (m.t === 'ver' || m.t === 'badver') return;
@@ -6555,6 +6598,7 @@ const Room = {
       if (m.t === 'state') { this._lobby = { teams: m.teams, budget: m.budget, settings: m.settings }; m.members = this._pub(); }
       if (['tour', 'matchPrep', 'matchPlay', 'reveal', 'view', 'mgrGo', 'mgrOver', 'mgrSt', 'mgrHl'].includes(m.t)) this._last[m.t] = m;
       if (m.t === 'tour' || m.t === 'mgrGo' || (m.t === 'matchPlay' && !m.silent)) { if (m.t !== 'mgrGo') delete this._last.mgrGo; delete this._last.mgrOver; delete this._last.mgrSt; delete this._last.mgrHl; }
+      if (m.t === 'mgrGo') delete this._last.view; // a guest who rejoins during a duel must land on the duel, not on the host's older XI view
       if (m.t === 'tour') { delete this._last.matchPrep; delete this._last.matchPlay; delete this._last.reveal; delete this._last.view; this._last.matches = {}; }
       if (m.t === 'matchPlay') { delete this._last.matchPrep; (this._last.matches = this._last.matches || {})[m.fi] = m; }
       if (m.t === 'swapSet') { // late joiners replay the match with the in-match impact swap
@@ -6594,6 +6638,7 @@ const Room = {
   leave() {
     if (!this._peer && !this.code) return;
     this._teardown();
+    this._emit('left');
     this._emit('members', []);
     this._status('Left the room');
   }
@@ -6767,8 +6812,8 @@ const MPKEYS=['subsA','subsB','swapA','swapB','so','soSet','fi','xiA','xiB','imp
 const slimMp=()=>{const o={};Object.keys(TOUR.mp||{}).forEach(k=>{const m=TOUR.mp[k],c={};MPKEYS.forEach(x=>{if(m[x]!==undefined)c[x]=m[x]});o[k]=c});return o};
 // Room host: the whole tournament is saved in cricRoomTour1 so it can be resumed later (same seed + same XI choices = same results).
 const saveTour=()=>{if(RM.resuming)return;
- if(TOUR&&TOUR.solo){LSset('cricTour3',{solo:1,fmt:TOUR.fmt===1?1:2,seed:TOUR.seed,overs:TOUR.overs,rounds:1,level:TOUR.level,phys:!!TOUR.physicsBat,teams:TOUR.teams,mine:TOUR.mine,intro:!!TOUR.intro,st:TOUR.st,mp:slimMp()});return}
- if(TOUR&&TOUR.isRoom&&!TOUR.solo&&inRoom()&&Room.isHost){LSset('cricRoomTour1',{v:1,fmt:TOUR.fmt===1?1:2,seed:TOUR.seed,overs:TOUR.overs,rounds:TOUR.rounds,level:TOUR.level,phys:!!(TOUR.plan&&TOUR.plan.opts&&TOUR.plan.opts.physicsBat),host:myOwner(),teams:TOUR.squads.map(q=>({name:q.name,ids:q.ids,owner:q.owner||'',ownerId:q.ownerId||''})),st:TOUR.st,mp:slimMp()});return}
+ if(TOUR&&TOUR.solo){LSset('cricTour3',{solo:1,fmt:TOUR.fmt===1?1:2,seed:TOUR.seed,overs:TOUR.overs,rounds:1,level:TOUR.level,phys:!!TOUR.physicsBat,teams:TOUR.teams,mine:TOUR.mine,intro:!!TOUR.intro,spread:!!(TOUR.plan&&TOUR.plan.opts&&TOUR.plan.opts.spread),st:TOUR.st,mp:slimMp()});return}
+ if(TOUR&&TOUR.isRoom&&!TOUR.solo&&inRoom()&&Room.isHost){LSset('cricRoomTour1',{v:1,fmt:TOUR.fmt===1?1:2,seed:TOUR.seed,overs:TOUR.overs,rounds:TOUR.rounds,level:TOUR.level,phys:!!(TOUR.plan&&TOUR.plan.opts&&TOUR.plan.opts.physicsBat),spread:!!(TOUR.plan&&TOUR.plan.opts&&TOUR.plan.opts.spread),host:myOwner(),teams:TOUR.squads.map(q=>({name:q.name,ids:q.ids,owner:q.owner||'',ownerId:q.ownerId||''})),st:TOUR.st,mp:slimMp()});return}
  if(TOUR&&!TOUR.isRoom)LSset('cricTour3',{seed:TOUR.seed,overs:TOUR.overs,rounds:TOUR.rounds,teams:TOUR.teams,st:TOUR.st,level:TOUR.res&&TOUR.res.level,phys:TOUR.res&&TOUR.res.physicsBat})};
 try{const s=LSget('cricTour3',null);if(s&&s.solo!==1&&Array.isArray(s.teams)&&s.teams.length>=2&&[5,10,20,50].includes(s.overs)&&[1,2].includes(s.rounds)){const list=s.teams.filter(t=>t&&Array.isArray(t.ids)&&t.ids.length===11&&t.ids.every(n=>byN[n]));if(list.length===s.teams.length)TOUR=buildTour(String(s.seed),s.overs,s.rounds,list,(s.st||[]).map(x=>x==='r'||x==='h'?x:'u'),{level:s.level,phys:typeof s.phys==='boolean'?s.phys:false})}}catch(e){console.warn('saved tournament not restored',e);TOUR=null}
 const nLeague=()=>{const k=TOUR.ms.findIndex(m=>!/^League/.test(m.label));return k<0?TOUR.ms.length:k};
@@ -6821,7 +6866,7 @@ function gInfo(i){if(!TOUR||!TOUR.ms[i])return null;const x=TOUR.ms[i],fx=TOUR.p
 function homeOf(i){if(!TOUR||!TOUR.ms[i])return'';const x=TOUR.ms[i],fx=TOUR.plan&&TOUR.plan.fixtures&&TOUR.plan.fixtures[i];
  if(x.home)return x.home;if(fx&&fx.home)return fx.home;return x.A&&x.A.name!=='TBD'&&gInfo(i)&&!/^Final$/.test(x.label||'')?x.A.name:''}
 function buildRoomTour(m){
- const level='intl',fmt=m.fmt===1?1:2,plan=planTournament(m.teams,m.seed,m.overs,m.rounds,fmt===1?{physicsBat:m.physicsBat===true,doubleRR:false}:{physicsBat:m.physicsBat===true}); // fmt 1 = saved before home-and-away (single round robin), fmt 2 = home and away
+ const level='intl',fmt=m.fmt===1?1:2,plan=planTournament(m.teams,m.seed,m.overs,m.rounds,fmt===1?{physicsBat:m.physicsBat===true,doubleRR:false,spread:m.spread===true}:{physicsBat:m.physicsBat===true,spread:m.spread===true}); // fmt 1 = saved before home-and-away (single round robin), fmt 2 = home and away
  const ms=plan.fixtures.map(fx=>({label:fx.label,ko:fx.ko,A:{name:fx.teamA||'TBD',p:[]},B:{name:fx.teamB||'TBD',p:[]},i1:null,i2:null,win:null,res:'',toss:'',cond:{pitch:PITCHES[3],form:{}},ground:fx.ground||'',home:fx.home||''}));
  return{isRoom:true,fmt,inj:typeof injuryNew==='function'?injuryNew():null,seed:m.seed,overs:m.overs,rounds:m.rounds,level,plan,squads:m.teams.map(t=>({name:t.name,ids:t.ids.slice(),owner:t.owner||'',ownerId:t.ownerId||''})),teams:m.teams.map(t=>({name:t.name,ids:t.ids.slice()})),ms,st:plan.fixtures.map(()=>'u')}
 }
@@ -6876,7 +6921,7 @@ function loadRoomSave(){
   const teams=s.teams.map(t=>Room._team(t,true));if(teams.some(t=>!t||t.ids.length<11))return null;
   const mp={};Object.keys(s.mp||{}).forEach(k=>{const m=Room.validate({...s.mp[k],t:'matchPlay',fi:+k,silent:true},true);if(m)mp[+k]=m});
   const fmt=s.fmt===2?2:1,total=planTournament(teams,s.seed,s.overs,s.rounds,fmt===1?{doubleRR:false}:{}).fixtures.length,played=Object.keys(mp).length;
-  return{fmt,seed:s.seed,overs:s.overs,rounds:s.rounds,level:s.level==='ipl'?'ipl':'intl',phys:true,host:String(s.host||''),teams,mp,st:Array.isArray(s.st)?s.st.map(x=>x==='r'||x==='h'?x:'u'):[],total,played}}
+  return{fmt,seed:s.seed,overs:s.overs,rounds:s.rounds,level:s.level==='ipl'?'ipl':'intl',phys:true,spread:s.spread===true,host:String(s.host||''),teams,mp,st:Array.isArray(s.st)?s.st.map(x=>x==='r'||x==='h'?x:'u'):[],total,played}}
  catch(e){console.warn('saved room not read',e);return null}}
 
 // Model: career (DOM-free game logic moved out of ui.js; see tools/build.mjs DOM-token check)
@@ -6901,7 +6946,7 @@ function genSquads(seed,n=SOLO_CLUBS){
  if(!best)throw new Error('could not deal squads');
  return best.sq.map(t=>({name:t.name,ids:t.ids.slice().sort((a,b)=>(byN[b].bat-byN[b].bowl*.3)-(byN[a].bat-byN[a].bowl*.3))}))}
 function buildSolo(c){
- const t=buildRoomTour({fmt:c.fmt===1?1:2,seed:c.seed,overs:c.overs,rounds:1,level:c.level,physicsBat:c.phys,teams:c.teams.map(x=>({name:x.name,ids:x.ids.slice()}))});
+ const t=buildRoomTour({fmt:c.fmt===1?1:2,seed:c.seed,overs:c.overs,rounds:1,level:c.level,physicsBat:c.phys,spread:c.spread===true,teams:c.teams.map(x=>({name:x.name,ids:x.ids.slice()}))});
  t.solo=true;t.mine=c.mine;t.intro=!!c.intro;t.physicsBat=true;return t}
 const soloMine=()=>soloOn()?TOUR.squads.find(q=>q.name===TOUR.mine)||null:null;
 // play saved matches again, in order and without highlights (saved careers)
@@ -6919,7 +6964,7 @@ function loadCareer(){
   const teams=s.teams.filter(t=>t&&typeof t.name==='string'&&t.name.length<=40&&Array.isArray(t.ids)&&t.ids.length>=11&&t.ids.length<=25&&t.ids.every(n=>byN[n]));
   if(teams.length!==s.teams.length||!teams.some(t=>t.name===s.mine))return false;
   BUS.emit('closeHL');
-  TOUR=buildSolo({fmt:s.fmt===2?2:1,seed:s.seed,overs:s.overs,level:s.level==='ipl'?'ipl':'intl',phys:true,teams:teams.map(t=>({name:t.name,ids:t.ids.slice()})),mine:s.mine,intro:s.intro===true});
+  TOUR=buildSolo({fmt:s.fmt===2?2:1,seed:s.seed,overs:s.overs,level:s.level==='ipl'?'ipl':'intl',phys:true,teams:teams.map(t=>({name:t.name,ids:t.ids.slice()})),mine:s.mine,intro:s.intro===true,spread:s.spread===true});
   RM.prep=null;RM.xiDraft=null;S.cm=null;
   replayMatches(s.mp,s.st);if(TOUR.intro)soloAdvance();return true}
  catch(e){console.warn('saved career not restored',e);TOUR=null;return false}}
@@ -6930,7 +6975,7 @@ function newCareer(opts){
  const ov=[5,10,20,50].includes(o.overs)?o.overs:[5,10,20,50].includes(SET.overs)?SET.overs:20,lv=(o.level||SET.level)==='ipl'?'ipl':'intl';
  if(o.overs===ov){SET.overs=ov;LSset('cricSet3',SET)}   // the Settings screen shows the overs this career uses
  BUS.emit('closeHL');
- TOUR=buildSolo({fmt:o.rounds==='single'?1:2,seed,overs:ov,level:lv,phys:true,teams,mine,intro:false});
+ TOUR=buildSolo({fmt:o.rounds==='single'?1:2,seed,overs:ov,level:lv,phys:true,teams,mine,intro:false,spread:true});
  RM.prep=null;RM.xiDraft=null;S.cm=null;S.seedIn='';S.sqc=0;S.inbox='';saveTour();
  try{localStorage.removeItem('cricSoloXI1')}catch{}}
 const ensureCareer=()=>{if(!TOUR&&!inRoom()&&!loadCareer())newCareer()};
@@ -6953,7 +6998,7 @@ function soloAiReady(fi){const ms=matchSquads(fi);if(!ms||!RM.prep)return;
 function careerSet(k,v){if(!soloOn()||TOUR.intro)return;
  if(k==='overs'&&[5,10,20,50].includes(v))SET.overs=v;else if(k==='level')SET.level=v==='ipl'?'ipl':'intl';else if(k==='phys')SET.phys=!!v;else return;
  LSset('cricSet3',SET);
- TOUR=buildSolo({fmt:TOUR.fmt,seed:TOUR.seed,overs:SET.overs,level:SET.level==='ipl'?'ipl':'intl',phys:true,teams:TOUR.teams,mine:TOUR.mine,intro:false});saveTour();BUS.emit('changed')}
+ TOUR=buildSolo({fmt:TOUR.fmt,seed:TOUR.seed,overs:SET.overs,level:SET.level==='ipl'?'ipl':'intl',phys:true,teams:TOUR.teams,mine:TOUR.mine,intro:false,spread:!!(TOUR.plan&&TOUR.plan.opts&&TOUR.plan.opts.spread)});saveTour();BUS.emit('changed')}
 
 // Model: roomflow (DOM-free game logic moved out of ui.js; see tools/build.mjs DOM-token check)
 // Room and match-prep flow: toss, pitch, XI, Super Over picks, Impact picks, in-match swap, tournament start and reveal.
@@ -6984,7 +7029,7 @@ function homeInfo(fi){const h=homeOf(fi),ms=matchSquads(fi);if(!ms)return{name:h
  return{name:h,sq,side,mine,human:!!sq&&(mine||isSideConnected(sq))}}
 function onGuestPitch(from,msg){if(!isHost()||!TOUR||!TOUR.isRoom||!RM.prep||msg.fi!==RM.prep.fi||RM.prep.phase!=='setup')return;const hi=homeInfo(msg.fi);if(!hi.human||hi.mine||!hi.sq||seatId(hi.sq)!==from||RM.prep.pready)return;
  if(PITCH_BANDS[msg.band])RM.prep.pband=msg.band;if(PITCH_TYPES[msg.type])RM.prep.ptype=msg.type;if(msg.ready===true)RM.prep.pready=true;sendPrep();if(S.page==='xi')BUS.emit('changed')}
-function ensurePrep(fi){if(!RM.prep||RM.prep.fi!==fi){clearTossTimers();RM.prep={fi,pitch:-1,pband:-1,ptype:'',pready:false,mode:'highlights',phase:'setup',tossWinner:'',tossChoice:'',batFirst:'',tossDeadline:0,readyA:false,readyB:false,xiA:null,xiB:null,impA:'',impB:'',inj:true};
+function ensurePrep(fi){if(!RM.prep||RM.prep.fi!==fi){clearTossTimers();RM.prep={fi,pitch:-1,pband:-1,ptype:'',pready:false,mode:'manager',phase:'setup',tossWinner:'',tossChoice:'',batFirst:'',tossDeadline:0,readyA:false,readyB:false,xiA:null,xiB:null,impA:'',impB:'',inj:true};
   const hi=homeInfo(fi),g=gInfo(fi);if(hi.human&&g){RM.prep.pband=g.usual.band;RM.prep.ptype=g.usual.type}}}
 function sendPrep(){if(!isHost()||!RM.prep)return;Room.send({t:'matchPrep',fi:RM.prep.fi,pitch:RM.prep.pitch,pband:RM.prep.pband,ptype:RM.prep.ptype||'',pready:!!RM.prep.pready,mode:RM.prep.mode,phase:RM.prep.phase||'setup',tossWinner:RM.prep.tossWinner||'',tossChoice:RM.prep.tossChoice||'',batFirst:RM.prep.batFirst||'',tossDeadline:RM.prep.tossDeadline||0,readyA:!!RM.prep.readyA,readyB:!!RM.prep.readyB,inj:RM.prep.inj!==false})}
 const XIKEY=()=>soloOn()?'cricSoloXI1':'cricRoomXI1';
@@ -7355,7 +7400,9 @@ const mgrCurOk=(m)=>!!RM.mgr&&m.fi===RM.mgr.fi&&!mgrView(RM.mgr.st).done;
 function mgrRoomGo(m){
  const st=mgrFromFixture(m.fi,m),ms=matchSquads(m.fi);if(!st||!ms)return;
  const side=isMyRoomSquad(ms.sqA)?'A':isMyRoomSquad(ms.sqB)?'B':null;st.user=side;
- RM.mgr={fi:m.fi,st,side,ready:{A:false,B:false},pend:{A:null,B:null},hl:MGR_HL.includes(m.hl)?m.hl:'all'};BUS.emit('changed');
+ const sv=mgrSaved(m.fi);
+ RM.mgr={fi:m.fi,st:sv&&Array.isArray(sv.scout)?mgrScout(st,sv.scout.filter(n=>typeof n==='string')):st,side,ready:{A:false,B:false},pend:{A:null,B:null},hl:MGR_HL.includes(m.hl)?m.hl:'all'};mgrSave(m);BUS.emit('changed');
+ BUS.emit('go',{page:'mgr-live',params:{room:1}}); // every client, host and guests, opens the duel screen
 }
 // host: side X's entry for the current over, checked by mgrSet (role and field filter); null = assistant
 function mgrPendOf(side,e){const st=RM.mgr.st,t=mgrSet({...st,user:side},e||{});return t.log.find(x=>x.inn===st.cur.inn&&x.o===st.cur.o&&x.team===side)||null}
@@ -7384,12 +7431,12 @@ function mgrRoomPlayOver(){
  for(const x of ['A','B'])if(M.pend[x]&&log.length<120)log.push(M.pend[x]); // shortcut: Room._mgrLog caps at 120 entries; past that the assistant decides (only long 50-over duels)
  mgrSent({t:'mgrOver',fi:M.fi,log},onMgrOver);
  if(!RM.mgr||RM.mgr!==M)return;
- if(mgrView(M.st).done){const mp={...M.st.sim,t:'matchPlay',fi:M.fi,mode:'manager',inj:M.st.sim.inj!==false,mgrLog:M.st.log};mgrSent(mp,applyMatchPlay)}
+ if(mgrView(M.st).done){const mp={...M.st.sim,t:'matchPlay',fi:M.fi,mode:'manager',inj:M.st.sim.inj!==false,mgrLog:M.st.log};mgrSent(mp,applyMatchPlay);revealMatch(M.fi,true)} // both captains watched it live: the result goes into the table at once
  else mgrSendSt();
 }
 function onMgrOver(m){
  const M=RM.mgr;if(!mgrCurOk(m)||!Array.isArray(m.log))return;
- M.st=mgrPlayOver({...M.st,log:m.log.map(e=>({...e}))});M.ready={A:false,B:false};M.pend={A:null,B:null};BUS.emit('changed');
+ M.st=mgrPlayOver({...M.st,log:m.log.map(e=>({...e}))});M.ready={A:false,B:false};M.pend={A:null,B:null};mgrSave();BUS.emit('changed');
 }
 function onMgrSt(m){
  const M=RM.mgr;if(!M||m.fi!==M.fi)return;
@@ -7399,6 +7446,43 @@ function onMgrSt(m){
 }
 function onMgrHl(m){if(RM.mgr&&m.fi===RM.mgr.fi&&MGR_HL.includes(m.hl)){RM.mgr.hl=m.hl;BUS.emit('changed')}}
 function mgrRoomHl(hl){if(isHost()&&RM.mgr&&MGR_HL.includes(hl))mgrSent({t:'mgrHl',fi:RM.mgr.fi,hl},onMgrHl)}
+// Reload safety (owner 2026-12-02): every client keeps the running duel of its room in cricRoomMgr1 = {code, seed, fi, go, log, hl, scout, cur}.
+// The guest uses it for its scout picks; the host uses it to bring the duel back after a reload (mgrRestore).
+function mgrSaved(fi){const s=LSget('cricRoomMgr1',null);return s&&typeof s==='object'&&hasRoom()&&s.code===Room.code&&TOUR&&s.seed===TOUR.seed&&s.fi===fi?s:null}
+function mgrSave(go){const M=RM.mgr;if(!M||!hasRoom()||!Room.code||!TOUR)return;
+ if(mgrView(M.st).done){try{localStorage.removeItem('cricRoomMgr1')}catch{};return}
+ const o=mgrSaved(M.fi);LSset('cricRoomMgr1',{code:Room.code,seed:TOUR.seed,fi:M.fi,go:go||(o&&o.go)||null,log:M.st.log,hl:M.hl,scout:M.st.scout||[],cur:M.st.cur});lastRoomTouch()}
+// host, after the tournament is resumed: replay the saved duel, then send the cursor so every guest catches up. Returns true when a duel came back.
+function mgrRestore(){
+ const sv=isHost()&&TOUR?mgrSaved(LSget('cricRoomMgr1',{}).fi):null;if(!sv||TOUR.st[sv.fi]!=='u'||!sv.go||typeof sv.go!=='object')return false;
+ const go=Room.validate({...sv.go,t:'mgrGo',fi:sv.fi,hl:MGR_HL.includes(sv.hl)?sv.hl:'all'},true);if(!go)return false;
+ mgrSent(go,mgrRoomGo);const M=RM.mgr;if(!M||M.fi!==sv.fi)return false;
+ const c=sv.cur,ok=c&&(c.inn===1||c.inn===2)&&Number.isInteger(c.o)&&c.o>=0&&c.o<50&&Array.isArray(sv.log);
+ if(ok&&(c.inn>1||c.o>0)){mgrSent({t:'mgrOver',fi:M.fi,log:sv.log},onMgrOver);if(RM.mgr!==M)return true;onMgrSt({fi:M.fi,inn:c.inn,o:c.o});mgrSave();if(!mgrView(M.st).done)mgrSendSt()}
+ return true}
+
+// ===== Device profile and rejoin after a reload (owner 2026-12-02) =====
+// No server exists, so the "account" is a device profile: cricProfile1 = {id: 16 hex chars, name}. The name is the room name (S.roomName, cricName3).
+// The id goes to the host in 'hello' only; the host gives the same profile the same seat (Room._seats), so a reloaded guest keeps its squad.
+function profile(){
+ let p=LSget('cricProfile1',null);
+ if(!p||typeof p!=='object'||!hasRoom()||!Room.isPid(p.id)){const b=new Uint8Array(8);crypto.getRandomValues(b);p={id:Array.from(b,x=>x.toString(16).padStart(2,'0')).join('')}}
+ const n=String(S.roomName||'');if(p.name!==n){p.name=n;LSset('cricProfile1',p)}return p}
+// cricLastRoom1 = {code, role:'host'|'guest', at, seats (host only)}: kept while in a room, cleared on Leave. A rejoin is offered for 3 hours.
+const LAST_ROOM_MS=3*3600e3;
+function lastRoom(){const r=LSget('cricLastRoom1',null),age=r&&Date.now()-r.at;
+ return r&&typeof r==='object'&&typeof r.code==='string'&&/^[A-HJ-NP-Z2-9]{6}$/.test(r.code)&&(r.role==='host'||r.role==='guest')&&typeof r.at==='number'&&age<LAST_ROOM_MS&&age>-6e4?r:null}
+function lastRoomTouch(){if(hasRoom()&&Room.code)LSset('cricLastRoom1',{code:Room.code,role:Room.isHost?'host':'guest',at:Date.now(),seats:Room.isHost?Room._seats:undefined})}
+// act = the screen's room actions {hostRoom, joinRoom, resumeRoom}. Resolves with '' when back in the room, else the reason.
+async function rejoinRoom(act){
+ const r=lastRoom();if(!r||!hasRoom()||!Room.available)return'There is no room to rejoin.';profile();
+ if(r.role==='guest'){S.roomCode=r.code;if(!String(S.roomName||'').trim())S.roomName='Guest';await act.joinRoom();return inRoom()?'':(RM.status||'Could not join that room.')}
+ Room._want={code:r.code,seats:r.seats};await act.hostRoom();Room._want=null;
+ if(!inRoom())return RM.status||'Could not open the room.';
+ if(Room.code!==r.code)return'';
+ if(!TOUR&&loadRoomSave())act.resumeRoom();   // the saved room tournament comes back with the same code; guests rejoin into their seats
+ mgrRestore();return''}
+if(hasRoom()){Room.pid=profile().id;Room.on('members',lastRoomTouch);Room.on('left',()=>{try{localStorage.removeItem('cricLastRoom1');localStorage.removeItem('cricRoomMgr1')}catch{}})}
 
 {  // ui.js runs in its own inner block so names added to data.js/engine.js later cannot collide with it
 // CREASE KINGS interface. Shares the data.js + engine.js + room.js block scope.
@@ -7407,10 +7491,10 @@ function mgrRoomHl(hl){if(isHost()&&RM.mgr&&MGR_HL.includes(hl))mgrSent({t:'mgrH
 const $id=id=>document.getElementById(id);
 const GL=()=>window.CricketGL&&window.CricketGL.supported?window.CricketGL:null;
 // model (src/app/model/*.js) asks the screen to act through BUS
-BUS.on('toast',e=>toast(e.msg,e.bad));BUS.on('changed',()=>{if(!UINEW)refresh()});BUS.on('go',e=>{if(!UINEW)go(e.page)});
+BUS.on('toast',e=>toast(e.msg,e.bad));BUS.on('changed',()=>{if(!UINEW)refresh()});BUS.on('go',e=>{if(!UINEW&&e.page!=='mgr-live')go(e.page)}); // the old UI has no manager duel screen
 BUS.on('closeHL',()=>{if(HL)closePlayer(true)});BUS.on('applyReveal',e=>applyReveal(e.upto));
 BUS.on('teamsSaved',()=>{const c=$id('codeOut');if(c)c.value=btoa(unescape(encodeURIComponent(JSON.stringify(teams))))});
-BUS.on('matchApplied',e=>{if(isHost()||RM.follow)openPlayer(e.fi,{gesture:isHost(),slave:!isHost(),mode:e.mode});else{chrome();if(S.page!=='title')refresh()}});
+BUS.on('matchApplied',e=>{if(e.mode!=='manager'&&(isHost()||RM.follow))openPlayer(e.fi,{gesture:isHost(),slave:!isHost(),mode:e.mode});else if(!UINEW||e.mode!=='manager'){chrome();if(S.page!=='title')refresh()}}); // new UI duel: mgr-live is not an old page, so no refresh
 // room flow (src/app/model/roomflow.js) asks the screen to act through BUS too
 BUS.on('screenSync',e=>{chrome();if(S.page!=='title'&&!(e&&e.noHL&&HL))refresh()});
 BUS.on('roomMsg',e=>onRoomMsg(e.m,e.from));
@@ -7475,7 +7559,8 @@ ACT.mok=()=>{const f=MFN;closeModal();if(f)f()};
 const NAV=[['home','Home','home'],['squad','Squad','squad'],['market','Player Market','market'],['fixtures','Fixtures','fixtures'],['table','Table','table'],['stats','Stats','stats'],['centre','Match Centre','centre'],['friends','Friends','friends'],['rules','How to play','help']];
 function go(p){if(HL&&p!=='__keep')closePlayer(true);if(soloOn()&&!TOUR.intro&&['home','fixtures','xi','table','stats','centre'].includes(p))p='career';S.page=p;$id('title').hidden=true;$id('shell').hidden=false;document.body.classList.remove('on-title');render();if(UINEW)BUS.emit('go',{page:p})}
 function render(){const v=$id('view');v.classList.remove('enter');refresh();void v.offsetWidth;v.classList.add('enter');clearTimeout(render.t);render.t=setTimeout(()=>v.classList.remove('enter'),320)}
-function refresh(){if(S.page==='title'||S.page==='lobby'||S.page==='room')return;if(refresh._busy){refresh._again=true;return}refresh._busy=true;
+function refresh(){if(S.page==='title'||S.page==='lobby'||S.page==='room'||!PAGES[S.page])return; // new UI screens (modes, mgr-live...) have no old page to draw
+if(refresh._busy){refresh._again=true;return}refresh._busy=true;
  try{const v=$id('view'),keep={};v.querySelectorAll('[data-sk]').forEach(e=>keep[e.dataset.sk]=e.scrollTop);
   const ae=document.activeElement,fid=ae&&ae.id;
   if(ae&&v.contains(ae)&&ae.blur)try{ae.blur()}catch{}
@@ -7573,7 +7658,7 @@ document.addEventListener('input',onIn);document.addEventListener('change',onIn)
 document.addEventListener('keydown',e=>{
  if(UINEW)return;
  if(S.page==='title'&&(e.key==='Enter'||e.key===' ')){e.preventDefault();ACT.start();return}
- if(e.key==='Escape'){if(!$id('modal').hidden){closeModal();return}if(HL){if(HL.mom){HL.mom=false;hlMomUI();return}closePlayer();if(!HL)go('fixtures');return}if(S.page!=='home'&&S.page!=='title')go('home');return}
+ if(e.key==='Escape'){if(!$id('modal').hidden){closeModal();return}if(HL){if(HL.mom){HL.mom=false;hlMomUI();return}if(HL.mgr){closePlayer(true);return}closePlayer();if(!HL)go('fixtures');return}if(S.page!=='home'&&S.page!=='title')go('home');return}
  if(HL&&$id('modal').hidden){if(e.target.matches&&e.target.matches('input,textarea,select'))return;
   if(e.key===' '||e.code==='Space'){e.preventDefault();ACT.hlplay()}else if(e.key==='ArrowRight')ACT.hlnext();else if(e.key==='ArrowLeft')ACT.hlprev();return}
  if((e.key==='Enter'||e.key===' ')&&e.target.matches&&e.target.matches('[data-act]:not(button):not(input):not(select):not(textarea)')){e.preventDefault();e.target.click()}});
@@ -7622,8 +7707,8 @@ ACT.randSeed=()=>{S.seedIn=String(Math.floor(Math.random()*1e9));const i=$id('se
 ACT.startTour=()=>{const list=readyList();if(list.length<2||list.length>16){toast(list.length>16?'At most 16 teams can enter':'Need two ready teams',true);return}
  const seed=S.seedIn.trim()||String(Math.floor(Math.random()*1e9)),level='intl';
  const physicsBat=true;
- if(isHost()){if(!Room.send({t:'tour',fmt:2,seed,overs:SET.overs,rounds:SET.rounds,level,physicsBat,teams:list}))applyTour({fmt:2,seed,overs:SET.overs,rounds:SET.rounds,level,physicsBat,teams:list})}
- else applyTour({seed,overs:SET.overs,rounds:SET.rounds,level,physicsBat,teams:list})};
+ if(isHost()){if(!Room.send({t:'tour',fmt:2,seed,overs:SET.overs,rounds:SET.rounds,level,physicsBat,spread:true,teams:list}))applyTour({fmt:2,seed,overs:SET.overs,rounds:SET.rounds,level,physicsBat,spread:true,teams:list})}
+ else applyTour({seed,overs:SET.overs,rounds:SET.rounds,level,physicsBat,spread:true,teams:list})};
 const gTxt=i=>{const g=gInfo(i);return g?`${g.n}, ${g.city}`:(TOUR&&TOUR.ms[i]&&TOUR.ms[i].label==='Final'?'Neutral ground':'')};
 const gLine=i=>{const t=gTxt(i),h=homeOf(i);return t?`${esc(t)}${h?` &middot; Home: ${esc(h)}`:''}`:''};
 IN.cOvers=el=>careerSet('overs',+el.value);
@@ -7666,7 +7751,7 @@ function soloXISide(m,phase,mine,pitchLabel,modeLabel){
  const info=`<div class="mem">${crest(oppN,34)}<b>${esc(oppN)}</b><span class="sp"></span><span class="st nx">OPPONENT</span></div><p class="mu sm" style="margin:0">Their best batters: ${best(p=>p.bat,3)||'-'}.<br>Their main bowlers: ${best(p=>p.bowl,3)||'-'}.</p>`;
  let ctl;
  if(phase==='setup')ctl=`
-  <label class="fl">Watch mode<select class="dd" id="rmModeSel" data-in="rmMode"><option value="highlights" ${RM.prep.mode==='highlights'?'selected':''}>Highlights</option><option value="full" ${RM.prep.mode==='full'?'selected':''}>Full match</option></select></label>
+  <label class="fl">Watch mode<select class="dd" id="rmModeSel" data-in="rmMode"><option value="manager" ${RM.prep.mode==='manager'?'selected':''}>Manager</option><option value="highlights" ${RM.prep.mode==='highlights'?'selected':''}>Highlights</option><option value="full" ${RM.prep.mode==='full'?'selected':''}>Full match</option></select></label>
   <label class="tgl"><input type="checkbox" id="rmInjChk" data-in="rmInj" ${RM.prep.inj!==false?'checked':''}><i></i>Injuries ${RM.prep.inj!==false?'ON':'OFF'}</label>
   `;
  else if(phase==='toss')ctl='<p class="mu" style="margin:0">The coin is in the air. Choose bat or bowl on the left.</p>';
@@ -7979,7 +8064,7 @@ function lockLand(){try{screen.orientation.lock('landscape').catch(()=>{})}catch
 function fsBtn(){const b=$id('hlFs');if(b)b.classList.toggle('hidden',!!document.fullscreenElement)}
 document.addEventListener('fullscreenchange',()=>{fsBtn();if(!document.fullscreenElement&&HL)HL.fs=false;fit()});
 ACT.hlfs=()=>{if(document.fullscreenElement){try{document.exitFullscreen()}catch{}return}const el=$id('hl');try{el.requestFullscreen().then(()=>{if(HL)HL.fs=true;lockLand();fsBtn()}).catch(()=>toast('Full screen is not available here',true))}catch{toast('Full screen is not available here',true)}};
-function sendView(){if(!isHost()||!HL||HL.slave)return;const s={choose:'choose',intro:'intro',play:'highlights',end:'end',result:'result'}[HL.phase];Room.send({t:'view',screen:s,match:HL.mi,hl:HL.i,playing:HL.playing,mode:HL.mode,speed:HL.speed})}
+function sendView(){if(!isHost()||!HL||HL.slave||HL.mgr)return;const s={choose:'choose',intro:'intro',play:'highlights',end:'end',result:'result'}[HL.phase];Room.send({t:'view',screen:s,match:HL.mi,hl:HL.i,playing:HL.playing,mode:HL.mode,speed:HL.speed})}
 function hlCtlUI(){if(UINEW){if(HL)MX.dock();return}const c=$id('hlCtl');if(!c||!HL)return;const sl=HL.slave&&RM.follow,off=sl?' off':'',pl=HL.phase==='play';
  c.innerHTML=`<button class="hlb ${HL.mom?'on':''}" data-act="hlmom" aria-label="Show moments" ${pl&&hlSeen()?'':'hidden'}>MOMENTS</button><button class="hlb" id="hlScoreBtn" data-act="hllivescore" aria-label="Scorecard" ${pl?'':'hidden'}>SCORECARD</button><button class="hlb${off}" data-act="hlpause" aria-label="Skip over" ${pl&&HL.mode==='full'?'':'hidden'}>OVER</button><button class="hlb pri${off}" data-act="hlplay" aria-label="${HL.playing?'Pause':'Play'}" ${pl?'':'hidden'}>${HL.playing?'&#10074;&#10074;':'&#9654;'}</button><button class="hlb${off}" data-act="hlskipinn" ${pl&&HL.mode==='full'?'':'hidden'}>INNINGS</button><button class="hlb${off}" data-act="hlnextw" ${pl&&HL.mode==='full'?'':'hidden'}>NEXT WKT</button><button class="hlb" id="hlImpBtn" data-act="swapOpen" aria-label="Impact sub" ${pl&&swapSide()?'':'hidden'}>IMPACT</button><button class="hlb${off}" data-act="hlfast" ${pl&&HL.mode==='full'?'':'hidden'}>${HL.speed}&times;</button><button class="hlb${off}" data-act="hlhighlights" ${pl&&HL.mode==='full'?'':'hidden'}>HIGHLIGHTS</button><button class="hlb${off}" data-act="hlspeed" aria-label="Highlight speed" ${pl&&HL.mode==='highlights'?'':'hidden'}>${HL.speed}&times;</button><button class="hlb${off}" data-act="hlprev" aria-label="Previous moment" ${pl&&HL.mode==='highlights'?'':'hidden'}>&#9664;&#9664;</button><button class="hlb${off}" data-act="hlnext" aria-label="Next moment" ${pl&&HL.mode==='highlights'?'':'hidden'}>&#9654;&#9654;</button><button class="hlb" data-act="hlfs" aria-label="Full screen">&#9974;</button><button class="hlb" data-act="hlexit" aria-label="Leave match">EXIT</button>`}
 const MOM_FILTERS=[['all','All'],['w','Wickets'],['4','4s'],['6','6s'],['ms','Milestones'],['key','Key moments']];
@@ -8124,7 +8209,8 @@ async function hlDirector(e,tok){if(!HL)return;const full=HL.mode==='full',g=GL(
  {const dc=dirCaption(e);if(dc)say(dc)}
  if(full&&parseOv(e).b===5){const inn=innOf(HL.m,e),idx=inn.ev.indexOf(e),events=inn.ev.slice(0,idx+1).filter(x=>parseOv(x).o===od),oruns=events.reduce((n,x)=>n+(Number.isFinite(x.r)?x.r:0),0),owkts=events.filter(x=>x.k==='W').length,cm=null;say(`OVER SUMMARY · ${od+1} · ${oruns} RUNS · ${owkts} WICKET${owkts===1?'':'S'} · ${e.sc||''}`);if(g&&typeof g.playScene==='function'&&Math.random()<.7){try{await g.playScene('between-overs',{batColor:tcol(e.team),bat:e.bat,bowl:e.bowl})}catch{}}if(!HL||HL.tok!==tok)return;await hlWait(1200/HL.speed,tok)}
 }
-function hlEnd(){if(!HL)return;HL_SEEN.add(HL.m);HL.phase='end';HL.tok++;const g=GL();try{g&&g.stop()}catch{};const b=$id('hlBan');if(b)b.classList.remove('show');
+function hlEnd(){if(!HL)return;if(HL.mgr){closePlayer(true);return} // manager over: back to the live screen
+ HL_SEEN.add(HL.m);HL.phase='end';HL.tok++;const g=GL();try{g&&g.stop()}catch{};const b=$id('hlBan');if(b)b.classList.remove('show');
  const sl=HL.slave&&RM.follow,rev=TOUR&&TOUR.st[HL.mi]==='r';
  if(UINEW)MX.end({sl,rev});else hlCard(`<div class="card0"><h2>${esc(HL.m.label)} &middot; ${HL.mode==='full'?'FULL MATCH':'HIGHLIGHTS'} COMPLETE</h2><h1>Full time</h1><p>The result is still hidden. Choose what you want to see.</p>${sl?`<p class="mu">Waiting for the host to choose...</p><div class="acts">${rev?'<button class="hlb pri" data-act="hlscore">SCORECARD</button>':''}<button class="hlb" data-act="hlstopfollow">STOP FOLLOWING</button><button class="hlb" data-act="hlcont">LEAVE</button></div>`:`<div class="acts"><button class="hlb pri" data-act="hlshow">SHOW RESULT</button><button class="hlb" data-act="hlscore">SCORECARD</button><button class="hlb" data-act="hlagain">WATCH AGAIN</button><button class="hlb" data-act="hlcont">CONTINUE WITHOUT RESULT</button></div>`}</div>`);
  hlCtlUI();sendView()}
@@ -8162,7 +8248,7 @@ ACT.hllivescore=()=>{if(!HL)return;if(UINEW){MX.scorecard();return}if(TOUR&&TOUR
 ACT.hlshow=()=>{if(!HL)return;revealMatch(HL.mi,true);hlResult();sendView();chrome()};
 ACT.hlscore=()=>{if(!HL)return;const i=HL.mi;revealMatch(i,true);if(UINEW){MX.scorecard();if(HL.phase==='end')MX.end({sl:HL.slave&&RM.follow,rev:true});return}closePlayer(true);S.cm=i;S.cmTab='scorecard';go('centre')};
 ACT.hlagain=()=>{if(!HL)return;HL.i=0;HL.playing=true;HL.replay=true;hlStart()};
-const hlLeave=()=>{closePlayer(true);if(UINEW)BUS.emit('go',{page:'hub'});else go('fixtures')};
+const hlLeave=()=>{const mg=HL&&HL.mgr;closePlayer(true);if(mg)return;if(UINEW)BUS.emit('go',{page:'hub'});else go('fixtures')};
 ACT.hlcont=hlLeave;
 ACT.hlexit=hlLeave;
 ACT.hlstopfollow=()=>{RM.follow=false;if(HL)hlEnd();chrome()};
@@ -8180,10 +8266,19 @@ ACT.hlmomf=el=>{if(!HL)return;HL.momFilter=el.dataset.a||'all';hlMomUI()};
 ACT.hlspeed=()=>{if(!HL)return;const L=[1,2,4,.5],i=L.indexOf(HL.speed);HL.speed=L[(i+1)%L.length];const g=GL();if(g&&typeof g.setSpeed==='function')try{g.setSpeed(HL.speed)}catch{}hlCtlUI();sendView()};
 ACT.hlmom=()=>{if(!HL||!hlSeen())return;HL.mom=!HL.mom;hlMomUI()};
 ACT.hlskip=()=>{if(!HL||hlSlaved())return;hlEnd()};
-function closePlayer(quiet){if(!HL)return;try{screen.orientation.unlock()}catch{}HL.tok++;if(RM.imp){const r=RM.imp.res;RM.imp=null;try{r&&r()}catch{}}RM.impView=null;if(RM.so){const r=RM.so.res;RM.so=null;try{r&&r()}catch{}}RM.soView=null;RM.swView=null;const g=GL();try{g&&g.stop()}catch{};if(document.fullscreenElement&&HL.fs){try{document.exitFullscreen()}catch{}}
- clearTimeout(HL.banT);$id('hl').classList.remove('on');$id('hlStage').innerHTML='';if(UINEW)MX.close();document.body.classList.remove('in-hl');HL=null;if(!UINEW)bgGL();
+function closePlayer(quiet){if(!HL)return;if(HL.mgr&&HL.wid)BUS.emit('mgrWatchEnd',{id:HL.wid});try{screen.orientation.unlock()}catch{}HL.tok++;if(RM.imp){const r=RM.imp.res;RM.imp=null;try{r&&r()}catch{}}RM.impView=null;if(RM.so){const r=RM.so.res;RM.so=null;try{r&&r()}catch{}}RM.soView=null;RM.swView=null;const g=GL();try{g&&g.stop()}catch{};if(document.fullscreenElement&&HL.fs){try{document.exitFullscreen()}catch{}}
+ const mg=HL.mgr;clearTimeout(HL.banT);$id('hl').classList.remove('on');$id('hlStage').innerHTML='';if(UINEW)MX.close();document.body.classList.remove('in-hl');HL=null;if(!UINEW)bgGL();
+ if(mg){$id('hl').classList.remove('mgr');return} // manager highlights are local: no room message, no page change
  if(isHost())Room.send({t:'view',screen:'fixtures',match:null,hl:null,playing:false});
  chrome();if(!quiet&&S.page!=='title')refresh()}
+// Manager match (mgr_live.js, new UI): play the given balls of one over in this player, then close back to the live screen.
+// m = mgrRun result, list = its events in order. Local to this client: no room message. No WebGL: nothing opens.
+function mgrWatch(o){const g=GL();if(!UINEW||!g||!o||!o.m||!Array.isArray(o.list)||!o.list.length){if(o&&o.id)BUS.emit('mgrWatchEnd',{id:o.id});return}if(HL)closePlayer(true);closeModal();
+ HL={mi:-1,m:o.m,high:o.list,list:o.list,i:0,playing:true,speed:1,mode:o.full?'full':'highlights',phase:'play',tok:0,mom:false,momFilter:'all',slave:false,replay:true,fs:false,cur:null,overBoundaries:{},mgr:true,overs:o.overs,wid:o.id||0};
+ MX.open({m:o.m,spec:false,em:EMO()});$id('hl').classList.add('on','mgr'); document.body.classList.add('in-hl'); // mgr: no rotate card, so a phone held upright can still Skip
+ try{g.init($id('hlGL'))}catch(e){console.warn(e)}if(typeof o.fi==='number')setGroundFor(o.fi);else{try{g.setGround&&g.setGround(null)}catch(e){console.warn(e)}}
+ fsBtn();hlStart()}
+BUS.on('mgrWatch',mgrWatch);BUS.on('mgrWatchClose',()=>{if(HL&&HL.mgr)closePlayer(true)});
 
 // ---------- reactions ----------
 function floatReaction(emoji,from){const box=$id('reacts');if(!box)return;const d=document.createElement('div');d.className='flo';d.style.left=(8+Math.random()*80)+'%';d.textContent=emoji;const s=document.createElement('small');s.textContent=String(from||'').slice(0,40);d.appendChild(s);box.appendChild(d);setTimeout(()=>d.remove(),2800)}
@@ -8276,7 +8371,7 @@ PAGES.xi=()=>{
  const modeLabel=RM.prep.mode==='full'?'Full match':'Highlights';
  const setupHtml=soloOn()?soloXISide(m,phase,mine,pitchLabel,modeLabel):isHost()?`<div class="col">
   ${phase==='setup'?`${pitchBox(phase)}
-  <label class="fl">Watch mode<select class="dd" id="rmModeSel" data-in="rmMode"><option value="highlights" ${RM.prep.mode==='highlights'?'selected':''}>Highlights</option><option value="full" ${RM.prep.mode==='full'?'selected':''}>Full match</option></select></label>
+  <label class="fl">Watch mode<select class="dd" id="rmModeSel" data-in="rmMode"><option value="manager" ${RM.prep.mode==='manager'?'selected':''}>Manager</option><option value="highlights" ${RM.prep.mode==='highlights'?'selected':''}>Highlights</option><option value="full" ${RM.prep.mode==='full'?'selected':''}>Full match</option></select></label>
   <label class="tgl" style="margin-top:8px"><input type="checkbox" id="rmInjChk" data-in="rmInj" ${RM.prep.inj!==false?'checked':''}><i></i>Injuries ${RM.prep.inj!==false?'ON':'OFF'}</label>
   ${(()=>{const hi=homeInfo(RM.prep.fi);return hi.human&&!hi.mine&&!RM.prep.pready?`<button class="btn pri" id="tossStartBtn" data-act="rmStartToss" style="margin-top:8px">FORCE START (usual pitch)</button><div class="mu xs">Waiting for ${esc(hi.name)} to press READY.</div>`:`<button class="btn pri" id="tossStartBtn" data-act="rmStartToss" style="margin-top:8px">Start toss</button>`})()}`:`${pitchBox(phase)}
   <div class="mem"><span class="mu">Watch mode</span><span class="sp"></span><b id="guestModeTxt">${modeLabel}</b></div>
@@ -8315,7 +8410,7 @@ ACT.xiSubmit=()=>{const fi=nextIdx(),ms=matchSquads(fi);if(!ms||!RM.prep||RM.pre
  if(isHost()){ensurePrep(fi);RM.prep['xi'+mine]=dr.xi.slice();RM.prep['imp'+mine]=dr.impact||'';RM.prep['subs'+mine]=(dr.subs||[]).slice();RM.prep['ready'+mine]=true;sendPrep();if(soloOn()){launchRoomMatch(false);return}toast('XI ready');refresh()}
  else{if(!Room.send({t:'xi',fi,ids:dr.xi.slice(),impact:dr.impact||'',subs:(dr.subs||[]).slice()})){toast('Could not reach host',true);return}toast('XI submitted to host');refresh()}};
 IN.rmInj=el=>{if(!isHost()||!RM.prep)return;RM.prep.inj=!!el.checked;sendPrep();refresh()};
-IN.rmMode=el=>{if(!isHost()||!RM.prep)return;RM.prep.mode=el.value==='full'?'full':'highlights';sendPrep();refresh()};
+IN.rmMode=el=>{if(!isHost()||!RM.prep)return;RM.prep.mode=el.value==='full'||el.value==='manager'?el.value:'highlights';sendPrep();refresh()};
 ACT.startRoomMatch=()=>launchRoomMatch(false);
 ACT.startRoomDefaults=()=>launchRoomMatch(true);
 function soCard(){const v=RM.soView;if(!v||!HL||HL.mi!==v.fi)return;const m=HL.m,side=impMySide(v.fi);let body='',ok='';
@@ -8372,13 +8467,13 @@ ACT.impForce=()=>{const c=RM.imp;if(!isHost()||!c)return;['A','B'].forEach(k=>{i
 ACT.resumeRoom=()=>{
  if(!(inRoom()&&Room.isHost)||TOUR)return;const sv=loadRoomSave();if(!sv){toast('No saved room tournament',true);return}
  const hostName=myOwner(),mem=Room.members;
- const teams=sv.teams.map(t=>{const o={name:t.name,ids:t.ids.slice(),owner:t.owner||'',ownerId:''};
+ const teams=sv.teams.map(t=>{const o={name:t.name,ids:t.ids.slice(),owner:t.owner||'',ownerId:t.ownerId||''};
   if(o.owner&&o.owner===sv.host){o.owner=hostName;o.ownerId=Room.myId}
-  else if(o.owner){const m=mem.find(x=>!x.host&&x.name===o.owner);if(m)o.ownerId=m.id}
+  else if(o.owner&&!o.ownerId){const m=mem.find(x=>!x.host&&x.name===o.owner);if(m)o.ownerId=m.id}
   return o});
  RM.resuming=true;RM.lastUpto=0;
  try{
-  if(!Room.send({t:'tour',fmt:sv.fmt,seed:sv.seed,overs:sv.overs,rounds:sv.rounds,level:sv.level,physicsBat:sv.phys,teams}))throw new Error('send');
+  if(!Room.send({t:'tour',fmt:sv.fmt,seed:sv.seed,overs:sv.overs,rounds:sv.rounds,level:sv.level,physicsBat:sv.phys,spread:sv.spread===true,teams}))throw new Error('send');
   Object.keys(sv.mp).map(Number).sort((a,b)=>a-b).forEach(fi=>{
    let u=0;while(u<fi&&sv.st[u]==='r')u++;if(u>0&&TOUR&&u>(RM.lastUpto||0)){RM.lastUpto=u;Room.send({t:'reveal',upto:u})}
    Room.send({...sv.mp[fi],t:'matchPlay',fi,silent:true})});
@@ -9088,7 +9183,7 @@ function makeMatchOverlay(lib,fx,kit){
  function sb(e,post){
   if(!root)return;
   const m=U.HL.m,inn=innOf(m,e),s=hlState(e,inn,post),target=+e.tgt>0?+e.tgt:null,balls=ballsOf(s.ov);
-  const left=target==null?0:Math.max(0,(e.so?1:TOUR.overs)*6-balls);
+  const left=target==null?0:Math.max(0,(e.so?1:U.HL.overs||TOUR.overs)*6-balls);
   R.bugw.hidden=false;
   if(e.team!==curTeam){curTeam=e.team;themed(R.bugEl,e.team);R.crestH.replaceChildren(crestEl(e.team,28));R.code.textContent=code(e.team)}
   R.score.textContent=s.sc;R.ovs.textContent=s.ov+' ov';
@@ -9273,7 +9368,7 @@ function makeMatchOverlay(lib,fx,kit){
    const tabs=E('div','mx-tabs',...inns.map((x,i)=>{const b=btn(code(x.team)+' '+sc2(x),'mx-tab',()=>{side.inn=i;renderSide()});b.setAttribute('aria-pressed',String(i===pick));return b}));
    s.body.replaceChildren(...(inns.length>1?[tabs]:[]),innNode(inns[pick]));
   }else if(side.kind==='mom'){
-   const f=U.HL.momFilter||'all',overs=TOUR?TOUR.overs:20,curH=U.HL.list===U.HL.high?U.HL.i:U.HL.high.indexOf(U.HL.list[U.HL.i]);
+   const f=U.HL.momFilter||'all',overs=U.HL.overs||(TOUR?TOUR.overs:20),curH=U.HL.list===U.HL.high?U.HL.i:U.HL.high.indexOf(U.HL.list[U.HL.i]);
    const chips=E('div','mx-chips',...MOM_FILTERS.map(([k,l])=>{const b=btn(l,'mx-tab',()=>call('hlmomf',{dataset:{a:k}}));b.setAttribute('aria-pressed',String(f===k));return b}));
    const items=U.HL.high.map((e,i)=>({e,i})).filter(({e})=>momMatch(e,f,overs));
    s.body.replaceChildren(chips,items.length?E('div','mx-mlist',...items.map(({e,i})=>{const b=btn(ovTxt(e.ov)+' '+(eventLabel(e)||'Ball'),'mx-mo',()=>call('hlgo',{dataset:{a:i}}));if(i===curH)b.setAttribute('aria-current','true');return b})):E('p','mx-dnb','No matching moments'));
@@ -9295,6 +9390,8 @@ function makeMatchOverlay(lib,fx,kit){
  function buildReact(){
   const r=E('div','mx-react');r.setAttribute('role','group');r.setAttribute('aria-label','Reactions');
   for(const x of EMO()){const b=E('button','mx-btn mx-em',x);b.type='button';b.dataset.act='react';b.dataset.a=x;b.setAttribute('aria-label','React '+x);r.append(b)}
+  const t=E('button','mx-btn mx-emt','☺');t.type='button';t.setAttribute('aria-label','Reactions');t.setAttribute('aria-expanded','false'); // shown on a manager match in portrait only (css): the 8 buttons fold behind it
+  t.addEventListener('click',()=>{const o=r.classList.toggle('mx-open');t.setAttribute('aria-expanded',String(o))});r.prepend(t);
   return r}
 
  return{open,close,dock,sb,say,banner,note,replay,ballStart,confetti,card,choose,intro,innBreak,soIntro,end,result,scorecard,moments:momentsPanel};
@@ -9332,7 +9429,7 @@ function makeShell(lib,fx,kit){
    return()=>offs.forEach(f=>f());
   },[]);
   return v};
- BUS.on('go',e=>nav(e.page));
+ BUS.on('go',e=>nav(e.page,e.params));
  // sheets are position:fixed, so they render beside the scroller, never inside it (iOS moves fixed children of a scroller)
  let overlay=null;const ovSubs=new Set();
  const setOverlay=v=>{overlay=v;ovSubs.forEach(f=>f(v))};
@@ -9486,6 +9583,8 @@ function makeModesScreen(lib,fx,kit,sh){
   const [ask,setAsk]=useState(false),[err,setErr]=useState('');
   const online=hasRoom()&&Room.available;
   const {career,room}=saved;
+  const last=useMemo(()=>online&&!inRoom()?lastRoom():null,[]),[rj,setRj]=useState(false);   // a room this device was in (reload): rejoin it with the same profile
+  const rejoin=async()=>{if(rj)return;setRj(true);setErr('');const e=await rejoinRoom(MXENV.ACT);setRj(false);if(e)setErr(e);else if(!TOUR&&!RM.mgr)sh.nav('room')};
   const contRef=useRef();fx.usePointerFx(contRef,{tilt:2,glow:true,magnet:0});
 
   const openCareer=()=>{
@@ -9526,7 +9625,8 @@ function makeModesScreen(lib,fx,kit,sh){
      desc=${'Run a club through a league. Play your matches over by over as captain, or simulate them.'} cta='New season'/>
     <section class="m-card" style=${{'--i':1}} data-test="mode-multi"><${Face} name="Multiplayer" sub="Host or join a room" captains=${2}
       desc="Friends join with a code. Each captain brings a squad of 15 to 25 players.">
-      <span class="m-acts"><${Button} kind="primary" testId="mode-multi-host" disabled=${!online} onClick=${()=>toLobby('host')}>Host room<//>
+      <span class="m-acts">${last?html`<${Button} kind="primary" testId="rejoin-room" disabled=${rj} onClick=${rejoin}>${rj?'Rejoining...':'Rejoin room '+last.code}<//>`:null}
+       <${Button} kind=${last?'ghost':'primary'} testId="mode-multi-host" disabled=${!online} onClick=${()=>toLobby('host')}>Host room<//>
        <${Button} kind="ghost" testId="mode-multi-join" disabled=${!online} onClick=${()=>toLobby('join')}>Join room<//>
        ${room&&career?html`<${Button} kind="ghost" testId="mode-multi-resume" disabled=${!online} onClick=${()=>toLobby('resume')}>Resume saved room<//>`:null}</span>
       ${online?null:html`<span class="m-note">Rooms need the multiplayer library. Check your connection and reload.</span>`}<//></section>
@@ -9843,7 +9943,7 @@ function makeXIScreen(lib,fx,kit,sh){
  const {Button,Chip,Crest,Counter,Sheet}=kit;
  const P=makePlayerKit(lib,fx,kit);
  const STEPS=[['setup','Pitch'],['toss','Toss'],['xi','XI']];
- const MODES=[['highlights','Highlights'],['full','Full match']];
+ const MODES=[['manager','Manager'],['highlights','Highlights'],['full','Full match']];
 
  // everything the screen shows, read from the model. err names the message to show when there is no match to prepare.
  function read(){
@@ -9859,7 +9959,7 @@ function makeXIScreen(lib,fx,kit,sh){
   return{fi,ms,m,prep,phase,mine,mySq,hi,g,tossName,solo:soloOn(),host:isHost(),
    batsFirst:mine&&prep.batFirst?mine===prep.batFirst:null,me:mySq?mySq.name:m.A.name,opp:mine==='B'?m.A.name:mine==='A'?m.B.name:m.B.name}}
  const signature=()=>{const q=RM.prep,d=RM.xiDraft;
-  return[TOUR?TOUR.st.join(''):'',q?[q.fi,q.phase,q.tossWinner,q.tossChoice,q.batFirst,q.readyA,q.readyB,q.pband,q.ptype,q.pready,q.mode,q.inj].join(','):'',d?d.xi.join()+d.impact+d.subs.join()+d.ready:''].join('|')};
+  return[TOUR?TOUR.st.join(''):'',q?[q.fi,q.phase,q.tossWinner,q.tossChoice,q.batFirst,q.readyA,q.readyB,q.pband,q.ptype,q.pready,q.mode,q.inj].join(','):'',d?d.xi.join()+d.impact+d.subs.join()+d.ready:'',RM.mgr?RM.mgr.fi:''].join('|')};
 
  // wide screens show the move buttons on every row; narrow ones show them on the tapped row only
  const useWide=()=>{
@@ -9901,7 +10001,7 @@ function makeXIScreen(lib,fx,kit,sh){
   const {prep,host}=v,live=host&&prep.phase==='setup';
   return html`<section class="k-card xi-card" data-test="xi-options"><h2 class="xi-h2">Match options</h2>
    <div class="xi-row"><span class="xi-lbl">Watch mode</span>${live?html`<span class="xi-opt" role="group" aria-label="Watch mode">${MODES.map(([k,l])=>html`<${Chip} key=${k} pressed=${prep.mode===k} onClick=${()=>act(()=>IN.rmMode({value:k}))}>${l}<//>`)}</span>`
-     :html`<b>${prep.mode==='full'?'Full match':'Highlights'}</b>`}</div>
+     :html`<b>${(MODES.find(x=>x[0]===prep.mode)||MODES[1])[1]}</b>`}</div>
    <div class="xi-row"><span class="xi-lbl">Injuries</span>${live?html`<${Chip} pressed=${prep.inj!==false} onClick=${()=>act(()=>IN.rmInj({checked:prep.inj===false}))}>${prep.inj!==false?'On':'Off'}<//>`:html`<b>${prep.inj!==false?'On':'Off'}</b>`}</div></section>`};
 
  const Opp=({v})=>{
@@ -10004,7 +10104,7 @@ function makeXIScreen(lib,fx,kit,sh){
   const act=f=>{f();setTick(n=>n+1)};
   const v=read();
   useEffect(()=>{   // the host tells the room it is on the XI screen (what the old openXI sent); a guest sends nothing
-   if(v.err||!inRoom()||!isHost())return;
+   if(v.err||!inRoom()||!isHost()||(RM.mgr&&RM.mgr.fi===v.fi))return;   // during a duel, do not pull following guests off the live screen
    Room.send({t:'view',screen:'xi',match:v.fi,hl:null,playing:false});
    if(RM.prep)sendPrep();
   },[v.fi]);
@@ -10016,7 +10116,12 @@ function makeXIScreen(lib,fx,kit,sh){
   if(soloOn())sh.leagueThemes(TOUR.teams.map(t=>t.name));
   const info=p=>{setPick(p);setOpen(true)},{phase,mine,solo}=v;
   let main,side=[];
-  if(phase==='setup'){
+  const duel=!!RM.mgr&&RM.mgr.fi===v.fi&&!mgrView(RM.mgr.st).done;   // a manager duel for this match is running
+  if(duel){
+   main=html`<section class="k-card xi-card" data-test="xi-duel"><h2 class="xi-h2">Match in progress</h2><p class="xi-line">The manager duel has started.</p>
+    <div class="xi-acts"><${Button} kind="primary" size="l" testId="xi-to-mgr" onClick=${()=>sh.nav('mgr-live',{room:1})}>Go to match<//></div></section>`;
+   side=[html`<${Owners} v=${v} key="w"/>`];
+  }else if(phase==='setup'){
    main=html`<${PitchCard} v=${v} act=${act}/><${SetupCard} v=${v} act=${act}/><${HostActs} v=${v} act=${act}/>`;
    side=[v.solo&&v.mySq?html`<${Likely} v=${v} key="l"/>`:null,v.solo?html`<${Opp} v=${v} key="o"/>`:html`<${Owners} v=${v} key="w"/>`];
   }else if(phase==='toss'){
@@ -10054,7 +10159,7 @@ function makeLobbyScreen(lib,fx,kit,sh){
   const [busy,setBusy]=useState(''),[err,setErr]=useState((params&&params.notice)||'');
   const alive=useRef(true),saved=useMemo(()=>sh.savedRoom(),[]);
   const online=hasRoom()&&Room.available,here=inRoom();
-  const msgRef=useRef();
+  const msgRef=useRef(),last=useMemo(()=>online&&!here?lastRoom():null,[]);
   useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[]);
   useEffect(()=>{if(err&&msgRef.current)msgRef.current.scrollIntoView({block:'nearest'})},[err]);   // a refusal must be seen even when the buttons are low on a short screen
   useEffect(()=>{if(here)sh.nav('room')},[here]);   // a room is already open: this screen is the room
@@ -10077,7 +10182,13 @@ function makeLobbyScreen(lib,fx,kit,sh){
    setBusy('');
    if(inRoom())sh.nav('room');else setErr(RM.status||'Could not join that room.')};
 
-  const onName=e=>{IN.rname(e.target);setName(S.roomName)};
+  const rejoin=async()=>{   // back into the room this device was in before a reload (same code, same profile, same seat)
+   if(busy)return;setBusy('rejoin');setErr('');
+   const e=await rejoinRoom(ACT);
+   if(!alive.current)return;setBusy('');
+   if(e)setErr(e);else if(!TOUR&&!RM.mgr)sh.nav('room')};
+
+  const onName=e=>{IN.rname(e.target);setName(S.roomName);profile()};
   // a pasted room link works too: take the code after "room="
   const onCode=e=>{const m=/room=([A-Za-z0-9]+)/.exec(e.target.value);if(m)e.target.value=m[1];IN.rcode(e.target);setCode(S.roomCode)};
 
@@ -10090,6 +10201,9 @@ function makeLobbyScreen(lib,fx,kit,sh){
    <p class="lb-msg lb-err" role="status" aria-live="polite" ref=${msgRef} data-test="lobby-msg">${err}</p>
 
    <div class="lb-grid" data-stagger>
+    ${last?html`<section class="k-card lb-card lb-host" data-test="lobby-rejoin"><h2 class="lb-h">Your last room</h2>
+     <p class="lb-p">${last.role==='host'?'You were the host. The room opens again with the same code.':'Join again and get your seat and squad back.'}</p>
+     <${Button} kind="primary" size="l" testId="rejoin-room" disabled=${!online||!!busy} onClick=${rejoin}>${busy==='rejoin'?'Rejoining...':'Rejoin room '+last.code}<//></section>`:null}
     <section class="k-card lb-card lb-name" data-test="lobby-name"><h2 class="lb-h">Your name</h2>
      <label class="k-field"><span>Shown to everyone in the room</span>
       <input type="text" value=${name} maxlength="40" autocomplete="nickname" autocapitalize="words" spellcheck=${false} placeholder="Captain name" data-test="lobby-name-in" onInput=${onName}/></label></section>
@@ -10102,13 +10216,13 @@ function makeLobbyScreen(lib,fx,kit,sh){
 
     <section class="k-card lb-card lb-host" data-test="lobby-host"><h2 class="lb-h">Host a room</h2>
      <p class="lb-p">You run the tournament and the highlights. Friends watch along and send their squads to you.</p>
-     <${Button} kind=${intent==='join'||intent==='resume'?'ghost':'primary'} size="l" testId="lobby-host-go" disabled=${!online||!!busy} onClick=${host}>${busy==='host'?'Opening...':'Open room'}<//></section>
+     <${Button} kind=${last||intent==='join'||intent==='resume'?'ghost':'primary'} size="l" testId="lobby-host-go" disabled=${!online||!!busy} onClick=${host}>${busy==='host'?'Opening...':'Open room'}<//></section>
 
     <form class="k-card lb-card lb-join" data-test="lobby-join" onSubmit=${join}><h2 class="lb-h">Join a room</h2>
      <label class="k-field"><span>Room code or link</span>
       <input class="lb-code" type="text" value=${code} autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck=${false} enterkeyhint="go" placeholder="ABC234" data-test="lobby-code" onInput=${onCode}/></label>
      ${code&&!name.trim()?html`<p class="lb-p">Enter your name above to join this room.</p>`:null}
-     <${Button} kind=${intent==='join'?'primary':'ghost'} size="l" testId="lobby-join-go" disabled=${!online||!!busy||code.length<4} onClick=${join}>${busy==='join'?'Joining...':'Join room'}<//></form>
+     <${Button} kind=${intent==='join'&&!last?'primary':'ghost'} size="l" testId="lobby-join-go" disabled=${!online||!!busy||code.length<4} onClick=${join}>${busy==='join'?'Joining...':'Join room'}<//></form>
    </div>
 
   </main>`}}
@@ -10800,7 +10914,7 @@ function makeFixturesScreen(lib,fx,kit,sh){
   if(!TOUR)return html`<main class="fx-wrap" data-test="page-fixtures"><header class="fx-head"><h1>Fixtures</h1></header>
    <section class="fx-next"><p class="fx-tbd">No tournament is open</p><div class="fx-acts"><${Button} kind="primary" onClick=${()=>sh.nav('modes')}>Choose a game<//></div></section></main>`;
 
-  const slaved=isGuest()&&RM.follow,isRm=!!TOUR.isRoom,solo=soloOn();
+  const slaved=isGuest()&&RM.follow,isRm=!!TOUR.isRoom,solo=soloOn(),gst=isRm&&isGuest();   // only the host starts room matches; a guest can open the XI screen
   const n=nextIdx(),nm=n>=0?TOUR.ms[n]:null,nkn=nm?known(n):false,hid=hiddenIdx(),played=TOUR.st.filter(x=>x!=='u').length,rev=revIdx().length;
   const all=TOUR.ms.map((m,i)=>i),ids=only&&solo?all.filter(i=>mineM(TOUR.ms[i])):all;
   const done=ids.filter(i=>TOUR.st[i]!=='u').reverse(),todo=ids.filter(i=>TOUR.st[i]==='u');
@@ -10824,6 +10938,7 @@ function makeFixturesScreen(lib,fx,kit,sh){
      <p class="fx-ground">${gt?html`<b>${gt}</b>`:null}${h?html`<span>Home: ${h}</span>`:null}<${Band} g=${g}/></p>`
      :html`<p class="fx-tbd">Pairing decided by the table</p><p class="fx-note">Reveal the pending results to unlock this match.</p>`}
     <div class="fx-acts">${slaved?html`<p class="fx-wait">Waiting for the host to start the match</p>`
+     :nkn&&gst?html`<${Button} kind="primary" testId="fx-open-xi" onClick=${()=>ACT.openXI()}>Open XI<//>`
      :nkn?html`<${Button} kind="primary" testId="fx-play" onClick=${()=>ACT.playNext()}>Pick XI & play<//>`
      :html`<${Button} kind="primary" testId="fx-reveal-all" onClick=${askReveal}>Reveal pending results<//>`}
      ${slaved||isRm?null:html`<${Button} kind="ghost" testId="fx-playall" onClick=${askAll}>Play all remaining<//>`}</div></section>`};
@@ -10840,7 +10955,7 @@ function makeFixturesScreen(lib,fx,kit,sh){
      ${r?html`<p class="fx-res">${m.res}</p>`:s==='h'?html`<p class="fx-res hid">Played · result hidden</p>`:null}</div>
     <div class="fx-ac">${r?html`<${Button} kind="ghost" testId="fx-centre" onClick=${()=>sh.nav('centre',{i})}>Centre<//><${Button} kind="ghost" testId="fx-watch" onClick=${()=>watch(i)}>Watch<//>`
      :s==='h'?html`<${Button} kind="primary" testId="fx-reveal" onClick=${()=>reveal(i)}>Reveal<//><${Button} kind="ghost" testId="fx-watch" onClick=${()=>watch(i)}>Watch<//>`
-     :isN&&kn&&!slaved?html`<${Button} kind="primary" testId="fx-row-play" onClick=${()=>ACT.playNext()}>Play<//>`:null}</div></li>`};
+     :isN&&kn&&!slaved&&!gst?html`<${Button} kind="primary" testId="fx-row-play" onClick=${()=>ACT.playNext()}>Play<//>`:null}</div></li>`};
 
   return html`<main class="fx-wrap" data-test="page-fixtures">
    <header class="fx-head"><div><h1>Fixtures</h1><p>${played} of ${TOUR.ms.length} played · ${rev} revealed${hid.length?' · '+hid.length+' hidden':''}</p></div>
@@ -11042,9 +11157,9 @@ window.__mgrStub=MGR_STUB;   // test hook: the e2e test clones it to try hostile
 // (data-test="mgr-captain-slot", holds the Tactics panel from mgr_tactics.js), bottom bar with controls. Compact screens show two tabs, Match and Tactics.
 // Names go into the page through htm text bindings, which escape them. Stub controls only toast.
 function makeMgrLiveScreen(lib,fx,kit,sh){
- const {html,useState,useEffect}=lib;
- const {Button,Crest}=kit;
- const {Tactics}=makeMgrTactics(lib,fx,kit);
+ const {html,useState,useEffect,useRef}=lib;
+ const {Button,Crest,Sheet}=kit;
+ const {Tactics,Scout}=makeMgrTactics(lib,fx,kit);
  const say=()=>BUS.emit('toast',{msg:'Comes with manager mode'});
  if(!document.getElementById('mg-css')){const st=document.createElement('style');st.id='mg-css';st.textContent=`
 #app2 .mg-root{position:relative;display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:100dvh;min-height:0;overflow:hidden;padding:var(--sa-t) var(--sa-r) 0 var(--sa-l);background:radial-gradient(120% 70% at 0% 0%,rgba(var(--club-1-rgb),.45),transparent 60%),var(--ink-1)}
@@ -11156,9 +11271,9 @@ function makeMgrLiveScreen(lib,fx,kit,sh){
 }
 @media (min-width:700px) and (min-height:380px) and (max-height:520px),(min-width:901px) and (min-height:521px){
  #app2 .mg-pane.mg-match{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-content:start;align-items:start}
- #app2 .mg-pane.mg-match[data-on="0"]{display:none}
  #app2 .mg-pane.mg-match .mg-sc{grid-row:1/3}
 }
+@media (max-width:900px),(max-height:520px){#app2 .mg-pane.mg-match[data-on="0"]{display:none}} /* tabs show only here; on desktop both panes show */
 @media (min-width:901px) and (min-height:521px){
  #app2 .mg-body{grid-template-columns:minmax(0,2fr) minmax(300px,1fr)}
  #app2 .mg-top{grid-template-columns:auto auto minmax(220px,1fr) auto;grid-template-areas:"score stats win meta";padding:var(--s-3) var(--s-5)}
@@ -11228,29 +11343,57 @@ function makeMgrLiveScreen(lib,fx,kit,sh){
 
  // Auto: innings 1 plays over by over and stops at the break; innings 2 runs to the end.
  const autoPlay=s=>{if(s.cur.inn===2)return mgrAuto(s);for(let i=0;i<60&&s.cur.inn===1;i++)s=mgrPlayOver(s);return s};
+
+ // room: the Waiting card from mgr_duel.js, with real Change plan / Force start actions
+ const WaitingP=makeMgrDuelScreens(lib,fx,kit,sh).Waiting;
+ // captain name for a side: the room member who owns that squad; else the club name
+ const capName=(M,side,club)=>{const ms=typeof matchSquads==='function'&&matchSquads(M.fi),id=side===M.side?Room.myId:ms&&seatId(side==='A'?ms.sqA:ms.sqB),u=id&&Room.members.find(x=>x.id===id);return(u&&u.name)||club};
+
+ // 3D highlights: the balls of the over just played that pass the commentary filter play in the match player (ui.js mgrWatch)
+ const HL_KEYS={all:['B','4','6','W','DROP','50','100','WD'],key:['4','6','W','DROP','50','100'],bnd:['4','6'],wkt:['W'],chance:['DROP']}; // as the commentary kinds (mgrview.js cr)
+ const has3D=()=>!!(window.CricketGL&&window.CricketGL.supported);
+ const HL3D_KEY='cricMgrHl3d'; // local per player: auto-play highlights after each over (default on)
+ // the over before the cursor: {at:'inn-o', res, list}; null before the first over
+ const lastOver=(s,f)=>{const res=mgrRun(s),c=s.cur;let inn=c.inn===1?res.i1:res.i2,o=c.o-1,n=c.inn;if(o<0){if(c.inn!==2)return null;inn=res.i1;o=mgrBowled(inn)-1;n=1}
+  return{at:n+'-'+o,res,list:inn.ev.filter(e=>e.ov!=null&&mgrOvOf(e)===o&&HL_KEYS[f].includes(e.k))}};
+ let wseq=0;const watch=(s,lo,f)=>{if(!(lo&&lo.list.length&&has3D()))return 0;const id=++wseq;BUS.emit('mgrWatch',{id,m:{...lo.res,label:typeof s.fi==='number'&&typeof TOUR!=='undefined'&&TOUR&&TOUR.ms[s.fi]?TOUR.ms[s.fi].label:lo.res.A.name+' v '+lo.res.B.name},list:lo.list,full:f==='all',overs:s.overs,fi:typeof s.fi==='number'?s.fi:undefined});return id};
  const MgrStub=function({params}){
-  const live=engine&&!(params&&params.stub),lg=live&&params&&typeof params.fi==='number'&&typeof mgrFromFixture==='function',[st,setSt]=useState(()=>live?(lg&&mgrFromFixture(params.fi))||mkState():null),league=lg&&st&&st.fi===params.fi;
-  const S=live?mgrToLive(st):(params&&params.stub)||MGR_STUB,spec=!!S.spectator;
+  const live=engine&&!(params&&params.stub),room=!!(live&&params&&params.room&&typeof RM!=='undefined'&&RM.mgr),M=room?RM.mgr:null,lg=live&&!room&&params&&typeof params.fi==='number'&&typeof mgrFromFixture==='function',[st0,setSt]=useState(()=>live&&!room?(lg&&mgrFromFixture(params.fi))||mkState():null),st=room?M.st:st0,league=lg&&st&&st.fi===params.fi;
+  const [,bump]=useState(0);useEffect(()=>room?BUS.on('changed',()=>bump(n=>n+1)):undefined,[room]); // room: the model owns the state
+  const [hold,setHold]=useState(null),wid=useRef(0),pre=useRef(st),vs=hold||st; // no spoilers: while the 3D player shows an over, the screen shows the score from before that over
+  useEffect(()=>BUS.on('mgrWatchEnd',e=>{if(e&&e.id===wid.current)setHold(null)}),[]);
+  const S=live?mgrToLive(vs):(params&&params.stub)||MGR_STUB,spec=!!S.spectator||(room&&!M.side);
   const lv=live?mgrView(st):null,fin=live&&lv.done?mgrRun(st).res:'',over=!!fin,noTac=spec||over; // match over: no tactics, no play buttons
   useEffect(()=>{if(league&&lv.done)mgrFinish(st)},[league,lv&&lv.done]); // returns false if already saved
-  const home=()=>sh.nav(league?'mgr-office':'modes'),back=league&&lv.done?html`<${Button} testId="mgr-back" onClick=${()=>sh.nav('mgr-office')}>Back to office<//>`:null;
+  const home=()=>sh.nav(room?'fixtures':league?'mgr-office':'modes'),back=room&&lv.done?html`<${Button} testId="mgr-back" onClick=${()=>sh.nav('fixtures')}>Back to fixtures<//>`:league&&lv.done?html`<${Button} testId="mgr-back" onClick=${()=>sh.nav('mgr-office')}>Back to office<//>`:null;
+  const waiting=room&&!!M.side&&M.ready[M.side]&&!over,host=room&&isHost();
+  const oppSide=room&&M.side==='A'?'B':'A',pn=room&&M.pend&&M.pend[M.side],wd=waiting?{club:{me:S.me.club,opp:st[oppSide].name},cap:{me:capName(M,M.side,S.me.club),opp:capName(M,oppSide,st[oppSide].name)},over:st.cur.o+1,host,plan:{bowler:(pn&&pn.bowler)||'Set',field:'Balanced',note:pn&&pn.area?Object.keys(pn.area).length+' batters targeted':'None'}}:null;
   const tact=C=>setSt(x=>mgrSet(x,mgrFromCap(x,C))),adv=fn=>()=>setSt(x=>fn(x));
-  const [tab0,setTab]=useState('match'),[hl,setHl]=useState('all'),[card,setCard]=useState('bat'),tab=noTac?'match':tab0;
-  const HL_IDS=['all','key','bnd','wkt','chance'],KINDS={key:k=>k!=='ball',bnd:k=>k==='four'||k==='six',wkt:k=>k==='wkt',chance:k=>k==='chance'},cm=hl==='all'?S.comm:S.comm.filter(c=>KINDS[hl](c.kind)),brk=live&&lv.inn===2&&lv.o===0&&!lv.done;
+  const [tab0,setTab]=useState(()=>live&&st&&st.cur&&st.cur.inn===1&&st.cur.o===0?'tactics':'match'),[hl,setHl]=useState('all'),[card,setCard]=useState('bat'),tab=noTac?'match':tab0;
+  const cap0=live&&!noTac&&typeof mgrScout==='function'?mgrToCap(st):null,[askSc,setAskSc]=useState(true),scOpen=askSc&&!!(cap0&&cap0.scoutable.length); // ask to scout before the first ball
+  const scSet=ns=>{if(room){RM.mgr.st=mgrScout(RM.mgr.st,ns);BUS.emit('changed')}else setSt(s=>mgrScout(s,ns))};
+  const scPick=i=>{const x=cap0.scoutable[i];if(!x.scouted&&cap0.scoutLeft<1)return;scSet(cap0.scoutable.filter((y,j)=>j===i?!y.scouted:y.scouted).map(y=>y.n))};
+  const HL_IDS=['all','key','bnd','wkt','chance'],KINDS={key:k=>k!=='ball',bnd:k=>k==='four'||k==='six',wkt:k=>k==='wkt',chance:k=>k==='chance'},hlv=room?(M.hl==='four6'?'bnd':M.hl):hl,setHlv=id=>{if(!room)setHl(id);else if(host)mgrRoomHl(id==='bnd'?'four6':id)},cm=hlv==='all'?S.comm:S.comm.filter(c=>KINDS[hlv](c.kind)),brk=live&&!hold&&lv.inn===2&&lv.o===0&&!lv.done;
+  const [hl3d,setHl3d]=useState(()=>LSget(HL3D_KEY,true)!==false),lo=live&&st?lastOver(st,hlv):null,cur=live&&st?st.cur.inn+'-'+st.cur.o:'',prev=useRef(cur);
+  useEffect(()=>{const p=prev.current;prev.current=cur;if(p!==cur&&hl3d&&lo&&lo.at===p){const id=watch(st,lo,hlv);if(id){wid.current=id;setHold(pre.current)}}},[cur]);
+  useEffect(()=>{if(!hold)pre.current=st}); // after the watch effect: pre holds the state shown before this render // one over played (not Auto or a rejoin catch-up)
+  useEffect(()=>()=>BUS.emit('mgrWatchClose'),[]); // leaving the screen closes the player
+  useEffect(()=>{const p=waiting&&document.getElementById('mg-t-p-tactics');if(p)p.scrollTop=0},[waiting]); // READY sits at the bottom of a long Tactics pane: show the Waiting card (Change plan) from its top
+  const w3d=live&&has3D()?html`<${Button} kind="ghost" testId="mgr-watch" disabled=${!(lo&&lo.list.length)} onClick=${()=>watch(st,lo,hlv)}>Watch 3D<//>`:null;
   const bat=S.bat,left=S.totalBalls-bat.balls,need=S.target?S.target-bat.runs:null;
   const rr=rate(bat.runs,bat.balls),rrr=need!=null&&left?(need*6/left):null;
-  const hasWin=S.win!=null,win=hasWin?Math.max(0,Math.min(100,S.win)):50,tb=S.balls,k6=(()=>{let n=0;for(let i=tb.length-1;i>=0;i--){if(tb[i].res!=='Wd'&&++n===6)return i}return 0})(),last6=tb.slice(k6); // wides ride along as extra chips
+  const hasWin=S.win!=null&&!over,win=hasWin?Math.max(0,Math.min(100,S.win)):50,tb=S.balls,k6=(()=>{let n=0;for(let i=tb.length-1;i>=0;i--){if(tb[i].res!=='Wd'&&++n===6)return i}return 0})(),last6=tb.slice(k6); // wides ride along as extra chips
   return html`<main class="mg-root" data-test="page-mgr-live" data-spectator=${noTac?'1':'0'}>
    <header class="mg-top" data-test="mgr-top">
     <div class="mg-score"><${Crest} name=${bat.name} size=${44}/><div><b data-test="mgr-score">${bat.runs}/${bat.wkts}</b><small>${bat.name}</small></div><span class="mg-ov" data-test="mgr-overs">${ovs(bat.balls)} ov</span></div>
     <dl class="mg-stats">
      <div><dt>Run rate</dt><dd data-test="mgr-rr">${rr}</dd></div>
-     ${rrr!=null?html`<div><dt>Required</dt><dd class=${rrr>rr?'hot':''} data-test="mgr-rrr">${rrr.toFixed(2)}</dd></div><div><dt>Need</dt><dd data-test="mgr-need">${need} off ${left}</dd></div>`:null}
+     ${rrr!=null&&!over?html`<div><dt>Required</dt><dd class=${rrr>rr?'hot':''} data-test="mgr-rrr">${rrr.toFixed(2)}</dd></div><div><dt>Need</dt><dd data-test="mgr-need">${need} off ${left}</dd></div>`:null}
     </dl>
     ${hasWin?html`<div class="mg-win" data-test="mgr-win"><div class="mg-win-l"><span>${bat.code} <b>${win}%</b></span><span><b>${100-win}%</b> ${S.bowl.code}</span></div>
      <div class="mg-bar" role="img" aria-label=${'Win chance: '+bat.name+' '+win+' percent, '+S.bowl.name+' '+(100-win)+' percent'}><i style=${'width:'+win+'%'}></i></div></div>`:null}
     <div class="mg-meta"><span>Pitch <b data-test="mgr-pitch">${S.pitch.band}</b><span class="mg-pt">, ${S.pitch.type}</span></span><span>${S.format} at <b data-test="mgr-ground">${S.ground}</b></span>
-     <span class="mg-tag" data-test=${live?'mgr-result':'mgr-preview'}>${live?(fin||'Live match, you captain '+S.me.club):'Preview: sample data'}</span></div>
+     <span class="mg-tag" data-test=${live?'mgr-result':'mgr-preview'}>${live?((hold?'':fin)||(room?(M.side?'Online match, you captain '+S.me.club:'Online match, watching'):'Live match, you captain '+S.me.club)):'Preview: sample data'}</span></div>
    </header>
    ${noTac?null:html`<${Tabs} cls="mg-tabs" label="Screen" pre="mg-t-" ids=${['match','tactics']} names=${['Match','Tactics']} cur=${tab} set=${setTab}/>`}
    <div class="mg-body">
@@ -11262,17 +11405,34 @@ function makeMgrLiveScreen(lib,fx,kit,sh){
       <div role="tabpanel" id=${'mg-s-p-'+card} aria-labelledby=${'mg-s-'+card} data-test=${'mgr-card-'+card}>${card==='bat'?html`<${Batting} S=${S}/>`:card==='bowl'?html`<${Bowling} S=${S}/>`:html`<${Summary} S=${S}/>`}</div></div>
      <div class="mg-card" data-test="mgr-tracker"><h3>Last 6 balls</h3><${Tracker} balls=${last6}/></div>
      <div class="mg-card" data-test="mgr-comm"><div class="mg-hdr"><h3>Commentary</h3>
-      <${Tabs} cls="mg-seg" label="Commentary filter" pre="mgr-hl-" ids=${HL_IDS} names=${['All balls','Key moments','Boundaries','Wickets','Chances']} cur=${hl} set=${setHl}/></div>
+      <${Tabs} cls="mg-seg" label="Commentary filter" pre="mgr-hl-" ids=${HL_IDS} names=${['All balls','Key moments','Boundaries','Wickets','Chances']} cur=${hlv} set=${setHlv}/></div>
+      ${room&&!host?html`<p class="mg-yet" data-test="mgr-hl-host">The host picks the highlights.</p>`:null}
+      ${live&&has3D()?html`<button type="button" class="mt-sw" role="switch" aria-checked=${hl3d} data-test="mgr-hl3d" onClick=${()=>{LSset(HL3D_KEY,!hl3d);setHl3d(!hl3d)}}><i></i><span>Play highlights in 3D after each over</span></button>`:null}
       ${cm.length?html`<ol class="mg-cm">${cm.map(c=>html`<li class=${c.k} data-test="mgr-comm-row"><b>${c.ov}</b><span>${c.t}</span></li>`)}</ol>`:html`<p class="mg-yet" data-test="mgr-hl-none">Nothing yet.</p>`}</div>
     </section>
     ${noTac?null:html`<aside class="mg-pane mg-slot" id="mg-t-p-tactics" role="tabpanel" aria-labelledby="mg-t-tactics" data-on=${tab==='tactics'?'1':'0'} data-test="mgr-captain-slot">
-     <${Tactics} key=${live?S.me.side+st.cur.inn+'-'+st.cur.o+'-'+(st.scout||[]).join('|'):S.me.side} C=${live?mgrToCap(st):capData(S)} onChange=${live?tact:null} onScout=${live&&typeof mgrScout==='function'?ns=>setSt(x=>mgrScout(x,ns)):null} onReady=${live?C=>setSt(x=>mgrPlayOver(mgrSet(x,mgrFromCap(x,C)))):null}/></aside>`}
+     ${waiting?html`<${WaitingP} d=${wd} onUnlock=${()=>mgrRoomPlan(undefined,false)} onForce=${mgrRoomForce}/>`:html`<${Tactics} key=${live?S.me.side+st.cur.inn+'-'+st.cur.o+'-'+(st.scout||[]).join('|'):S.me.side} C=${live?mgrToCap(st):capData(S)} noAuto=${room} onChange=${room?()=>{}:live?tact:null} onScout=${live&&typeof mgrScout==='function'?scSet:null} onReady=${room?C=>mgrRoomPlan(mgrFromCap(RM.mgr.st,C),true):live?C=>setSt(x=>mgrPlayOver(mgrSet(x,mgrFromCap(x,C)))):null}/>`}
+     ${room&&M.side&&!over?html`<p class="mg-yet" data-test="mgr-ready-opp">${st[oppSide].name} ${M.ready[M.side==='A'?'B':'A']?'is ready':'is planning'}.</p>`:null}</aside>`}
    </div>
-   ${noTac?html`<div class="mg-ctl spec" data-test="mgr-controls">${back}${live?null:html`<${Button} kind="ghost" testId="mgr-watch" onClick=${say}>Watch 3D<//>`}<${Button} kind="ghost" testId="mgr-menu" onClick=${home}>Menu<//></div>`
-    :live?html`<div class="mg-ctl spec" data-test="mgr-controls"><${Button} testId="mgr-over" onClick=${adv(mgrPlayOver)}>Play over<//><${Button} kind="ghost" testId="mgr-auto" onClick=${adv(autoPlay)}>${st.cur.inn===1?'Auto to innings end':'Auto to match end'}<//><${Button} kind="ghost" testId="mgr-menu" onClick=${home}>Menu<//></div>` // Next ball, Play to wicket, Watch 3D: not built yet, so hidden in real matches
+   ${cap0?html`<${Sheet} open=${scOpen} onClose=${()=>setAskSc(false)} label="Scout before the match" testId="mgr-scout-sheet"><p class="mg-yet">Pick up to 3 opponents. You see their weak areas while you plan.</p><${Button} testId="mgr-scout-done" onClick=${()=>setAskSc(false)}>${cap0.scoutLeft<3?'Start match':'Skip scouting'}<//><${Scout} S=${cap0} pick=${scPick}/><//>`:null}
+   ${room?html`<div class="mg-ctl spec" data-test="mgr-controls">${back}${host&&!over?html`<${Button} testId="mgr-force" onClick=${mgrRoomForce}>Force start<//>`:null}${w3d}<${Button} kind="ghost" testId="mgr-menu" onClick=${home}>Menu<//></div>`
+    :noTac?html`<div class="mg-ctl spec" data-test="mgr-controls">${back}${live?w3d:html`<${Button} kind="ghost" testId="mgr-watch" onClick=${say}>Watch 3D<//>`}<${Button} kind="ghost" testId="mgr-menu" onClick=${home}>Menu<//></div>`
+    :live?html`<div class="mg-ctl spec" data-test="mgr-controls"><${Button} testId="mgr-over" onClick=${adv(mgrPlayOver)}>Play over<//><${Button} kind="ghost" testId="mgr-auto" onClick=${adv(autoPlay)}>${st.cur.inn===1?'Auto to innings end':'Auto to match end'}<//>${w3d}<${Button} kind="ghost" testId="mgr-menu" onClick=${home}>Menu<//></div>` // Next ball, Play to wicket: not built yet, so hidden in real matches
     :html`<div class="mg-ctl" data-test="mgr-controls">${back}<${Button} testId="mgr-ball" onClick=${say}>Next ball<//><${Button} kind="ghost" testId="mgr-over" onClick=${live?adv(mgrPlayOver):say}>Play over<//><${Button} kind="ghost" testId="mgr-wkt" onClick=${say}>Play to wicket<//><${Button} kind="ghost" testId="mgr-auto" onClick=${live?adv(autoPlay):say}>Auto<//><${Button} kind="ghost" testId="mgr-watch" onClick=${say}>Watch 3D<//><${Button} kind="ghost" testId="mgr-menu" onClick=${home}>Menu<//></div>`}
   </main>`}
- return ({params})=>html`<${MgrStub} params=${params}/>`
+ const MgrRoute=({params})=>{
+  const want=!!(engine&&params&&params.room),[,bump]=useState(0);
+  useEffect(()=>want?BUS.on('changed',()=>bump(n=>n+1)):undefined,[want]); // shows the match when RM.mgr arrives
+  const [rj,setRj]=useState(false),[err,setErr]=useState('');
+  if(want&&typeof RM!=='undefined'&&RM.mgr&&!inRoom()){ // the host left: the match is frozen until the host is back
+   const rejoin=async()=>{if(rj)return;setRj(true);setErr('');const e=await rejoinRoom(MXENV.ACT);setRj(false);if(e)setErr(e)};
+   return html`<main class="mg-root" data-test="page-mgr-live"><div class="mg-body"><div class="mg-card" data-test="mgr-hostleft" role="alert"><h3>The host left.</h3>
+   <p class="mg-yet">Rejoin when the host is back.</p>${err?html`<p class="mg-yet" role="status">${err}</p>`:null}
+   <${Button} kind="primary" testId="rejoin-room" disabled=${rj} onClick=${rejoin}>${rj?'Rejoining...':'Rejoin room'}<//> <${Button} testId="mgr-menu" onClick=${()=>sh.nav('modes')}>Menu<//></div></div></main>`}
+  if(want&&!(typeof RM!=='undefined'&&RM.mgr))return html`<main class="mg-root" data-test="page-mgr-live"><div class="mg-body"><div class="mg-card" data-test="mgr-reconnect" role="status"><h3>Reconnecting to the match...</h3>
+   <p class="mg-yet">The host sends the match when you are back in the room.</p><${Button} testId="mgr-back" onClick=${()=>sh.nav('fixtures')}>Back to fixtures<//></div></div></main>`;
+  return html`<${MgrStub} params=${params}/>`};
+ return ({params})=>html`<${MgrRoute} params=${params}/>`
 }
 
 // New UI: Manager mode, captain panels for the live match (preview, Job M2). No engine calls, no RNG.
@@ -11343,10 +11503,10 @@ function makeMgrReady(lib,kit){
 @media (prefers-reduced-motion:no-preference){#app2 .mt-st.wait .dot{animation:mtp 1.4s ease-in-out infinite}@keyframes mtp{50%{opacity:.35}}}
 `;document.head.appendChild(st)}
  // state: 'plan' (not ready) | 'ready'. room: {other,otherReady} or null.
- const Ready=({state,room,auto,setAuto,onReady,onEdit,hint})=>{
+ const Ready=({state,room,auto,setAuto,onReady,onEdit,hint,noAuto})=>{
   const both=state==='ready'&&(!room||room.otherReady);
   return html`<div class="mt-rd" data-test="mgr-readybar" data-state=${state==='ready'?(both?'go':'waiting'):'plan'}>
-   <div class="mt-rd-row"><button type="button" class="mt-sw" role="switch" aria-checked=${!!auto} data-test="mgr-auto" onClick=${()=>setAuto(!auto)}><i></i><span>Auto play</span></button>
+   <div class="mt-rd-row">${noAuto?null:html`<button type="button" class="mt-sw" role="switch" aria-checked=${!!auto} data-test="mgr-auto" onClick=${()=>setAuto(!auto)}><i></i><span>Auto play</span></button>`}
     ${state==='ready'&&!both?html`<${Button} kind="ghost" testId="mgr-edit" onClick=${onEdit}>Change plan<//>`:null}</div>
    ${state==='plan'?html`<${Button} size="l" testId="mgr-ready" onClick=${onReady}>READY<//><p class="mt-hint">${hint||'Your choices stay hidden until the over is played.'}</p>`
     :html`<p class=${'mt-st '+(both?'go':'wait')} role="status" data-test="mgr-status"><span class="dot"></span><span>${both?'Both captains ready. Playing the over.':room?'Ready. Waiting for '+room.other+'.':'Ready.'}</span></p>`}
@@ -11484,24 +11644,24 @@ function makeMgrTactics(lib,fx,kit){
  const Scout=({S,pick})=>html`<section class="mt-card" aria-label="Scout the opposition"><h3 class="mt-hd">Scout (${S.scoutLeft} left)</h3>
    <ul class="mt-pick mt-scout" data-test="mgr-scout">${S.scoutable.map((x,i)=>html`<li><button type="button" class="mt-opt" aria-pressed=${x.scouted} disabled=${!x.scouted&&S.scoutLeft<1} data-test=${'mgr-scout-'+i} onClick=${()=>pick(i)}><b>${x.n}</b><small>${x.scouted?'Scouted':'Scout'}</small></button></li>`)}</ul></section>`;
 
- const Tactics=({C,onChange,onReady,onScout})=>{
+ const Tactics=({C,onChange,onReady,onScout,noAuto})=>{ // noAuto: online duel, no Auto play switch
   const [S,setS]=useState(()=>JSON.parse(JSON.stringify(C||MGR_CAP_SAMPLE)));
   const up=fn=>setS(s=>{const n=JSON.parse(JSON.stringify(s));fn(n);if(onChange)onChange(n);return n});
   const bowl=S.side==='bowl';
   const edit=fn=>up(n=>{n.ready=false;fn(n)});
   const pick=i=>{const x=S.scoutable[i];if(!x.scouted&&S.scoutLeft<1)return;up(n=>{n.scoutable[i].scouted=!x.scouted;n.scoutLeft+=x.scouted?1:-1});if(onScout)onScout(S.scoutable.filter((y,j)=>j===i?!y.scouted:y.scouted).map(y=>y.n))};
   return html`<div class="mt-root" data-test="mgr-tactics" data-side=${S.side}>
-   <p class="mt-ttl"><b>${bowl?'You are bowling':'You are batting'}</b><span>Plan for over ${S.over}. Nothing is played until both captains are ready.</span></p>
+   <p class="mt-ttl"><b>${bowl?'You are bowling':'You are batting'}</b><span>Plan for over ${S.over}.${S.room&&S.room.other?' Nothing is played until both captains are ready.':S.scoutable&&S.scoutable.length?' Scout up to 3 opponents before the first ball.':''}</span></p>
    ${onScout&&S.scoutable&&S.scoutable.length&&S.over<=1?html`<${Scout} S=${S} pick=${pick}/>`:null}
    ${bowl?html`<${Bowler} B=${{...S.bowl,over:S.over}} set=${id=>edit(n=>{n.bowl.pick=id})}/>
     <${Field} B=${S.bowl} set=${k=>edit(n=>{n.bowl.field=k})}/>
     <${Plan} B=${S.bowl} set=${(id,v)=>edit(n=>{n.bowl.plan[id]=v})}/>`
    :html`<${Bat} T=${S.bat} setAgg=${(id,i)=>edit(n=>{n.bat.atCrease.find(x=>x.id===id).agg=i})} setNext=${id=>edit(n=>{n.bat.next=id})}/>`}
-   <${Ready} state=${S.ready?'ready':'plan'} room=${S.room} auto=${S.auto} setAuto=${v=>up(n=>{n.auto=v})}
+   <${Ready} state=${S.ready?'ready':'plan'} room=${S.room} noAuto=${noAuto} auto=${S.auto} setAuto=${v=>up(n=>{n.auto=v})}
     onReady=${()=>setS(s=>{const n={...s,ready:true};if(onReady)onReady(n);return n})} onEdit=${()=>up(n=>{n.ready=false})}
     hint=${!bowl&&S.bat.needNext&&!S.bat.next?'Pick the next batter first.':null}/>
   </div>`};
- return{Tactics,Ready}}
+ return{Tactics,Ready,Scout}}
 
 // Standalone route. params: {side:'bat'|'bowl', needNext, ready, otherReady}. Frame = preview tag and a side switch.
 function makeMgrTacticsScreen(lib,fx,kit,sh){
@@ -12344,8 +12504,11 @@ function makeMgrDuelScreens(lib,fx,kit,sh){
  const Plan=({d})=>html`<dl class="md-plan" data-test="mgr-duel-plan">
   <dt>Bowler</dt><dd>${d.plan.bowler}</dd><dt>Field</dt><dd>${d.plan.field}</dd><dt>Areas</dt><dd>${d.plan.note}</dd></dl>`;
 
- const Waiting=({d,both})=>html`<section class="md-card" data-test=${both?'mgr-duel-both':'mgr-duel-waiting'} aria-label=${both?'Both captains ready':'Waiting for the other captain'}>
+ // onUnlock/onForce: real actions (online duel); without them the buttons only toast (demo). The buttons sit near the top so phones see them without scrolling.
+ const Waiting=({d,both,onUnlock,onForce})=>html`<section class="md-card" data-test=${both?'mgr-duel-both':'mgr-duel-waiting'} aria-label=${both?'Both captains ready':'Waiting for the other captain'}>
   <h2>${both?'Both captains are READY':'Waiting for '+d.cap.opp}</h2>
+  ${both?null:html`<${Acts}><button type="button" class="md-btn" data-test="mgr-duel-unlock" onClick=${onUnlock||say}>Change plan</button>
+   ${d.host?html`<button type="button" class="md-btn" data-test="mgr-duel-force" onClick=${onForce||say}>Force start</button>`:null}<//>`}
   <div class="md-caps">
    <${Cap} club=${d.club.me} name=${d.cap.me} ready=${true}><span class="md-tag lock" data-test="mgr-duel-locked">Plan locked</span><span class="md-ready">READY</span><//>
    <${Cap} club=${d.club.opp} name=${d.cap.opp} ready=${both}>${both?html`<span class="md-tag lock">Plan locked</span><span class="md-ready">READY</span>`:html`<span>Planning</span><${Dots}/>`}<//>
@@ -12354,8 +12517,6 @@ function makeMgrDuelScreens(lib,fx,kit,sh){
   <${Plan} d=${d}/>
   ${both?html`<p class="md-sub">Over ${d.over} starts now. Both plans lock and play together.</p><${Acts}><${Button} testId="mgr-duel-play" onClick=${say}>Play over ${d.over}<//><//>`
   :html`<p class="md-sub">There is no timer. The over starts when ${d.cap.opp} presses READY.</p>
-   <${Acts}><button type="button" class="md-btn" data-test="mgr-duel-unlock" onClick=${say}>Unlock plan</button>
-   ${d.host?html`<button type="button" class="md-btn" data-test="mgr-duel-force" onClick=${say}>Force start</button>`:null}<//>
    ${d.host?html`<p class="md-sub">Force start: the assistant sets any choice ${d.cap.opp} has not made. Choices already made stay.</p>`:null}`}
  </section>`;
 
