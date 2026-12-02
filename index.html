@@ -7084,7 +7084,8 @@ function onGuestXI(from,msg){
  const imp=msg.impact||'',batsFirst=side===RM.prep.batFirst;
  if(!impactCheck(sq.ids,msg.ids,imp,batsFirst).ok)return;
  if(msg.ids.some(n=>injLeft(n))||injLeft(imp))return;
- ensurePrep(fi);RM.prep['xi'+side]=msg.ids.slice();RM.prep['imp'+side]=imp;RM.prep['subs'+side]=(Array.isArray(msg.subs)?msg.subs:[]).filter(x=>sqSet.has(x)&&!msg.ids.includes(x)&&!injLeft(x)).slice(0,5);RM.prep['ready'+side]=true;sendPrep();if(S.page==='xi')BUS.emit('changed');
+ ensurePrep(fi);const was=RM.prep.readyA&&RM.prep.readyB;RM.prep['xi'+side]=msg.ids.slice();RM.prep['imp'+side]=imp;RM.prep['subs'+side]=(Array.isArray(msg.subs)?msg.subs:[]).filter(x=>sqSet.has(x)&&!msg.ids.includes(x)&&!injLeft(x)).slice(0,5);RM.prep['ready'+side]=true;sendPrep();if(!was&&RM.prep.readyA&&RM.prep.readyB){launchRoomMatch(false);return} // both owners ready: start at once (owner 2026-12-02)
+ if(S.page==='xi')BUS.emit('changed');
 }
 
 // ===== SUPER OVER picks (owner 2026-11-28): on a tie each human captain picks 3 batters + 1 bowler and presses READY; the host can FORCE START; computer sides pick at once. No timers.
@@ -8441,7 +8442,7 @@ ACT.xiSubmit=()=>{const fi=nextIdx(),ms=matchSquads(fi);if(!ms||!RM.prep||RM.pre
  const impChk=impactCheck(mySq.ids,dr.xi,dr.impact,batsFirst);
  if(!impChk.ok){toast(impChk.err,true);return}
  dr.ready=true;
- if(isHost()){ensurePrep(fi);RM.prep['xi'+mine]=dr.xi.slice();RM.prep['imp'+mine]=dr.impact||'';RM.prep['subs'+mine]=(dr.subs||[]).slice();RM.prep['ready'+mine]=true;sendPrep();if(soloOn()){launchRoomMatch(false);return}toast('XI ready');refresh()}
+ if(isHost()){ensurePrep(fi);const was=RM.prep.readyA&&RM.prep.readyB;RM.prep['xi'+mine]=dr.xi.slice();RM.prep['imp'+mine]=dr.impact||'';RM.prep['subs'+mine]=(dr.subs||[]).slice();RM.prep['ready'+mine]=true;sendPrep();if(soloOn()||(!was&&RM.prep.readyA&&RM.prep.readyB)){launchRoomMatch(false);return}toast('XI ready');refresh()}
  else{if(!Room.send({t:'xi',fi,ids:dr.xi.slice(),impact:dr.impact||'',subs:(dr.subs||[]).slice()})){toast('Could not reach host',true);return}toast('XI submitted to host');refresh()}};
 IN.rmInj=el=>{if(!isHost()||!RM.prep)return;RM.prep.inj=!!el.checked;sendPrep();refresh()};
 IN.rmMode=el=>{if(!isHost()||!RM.prep)return;RM.prep.mode=el.value==='full'||el.value==='manager'?el.value:'highlights';sendPrep();refresh()};
