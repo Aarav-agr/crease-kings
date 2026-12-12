@@ -1400,9 +1400,9 @@ body>#toast div{background:#101722;border:1px solid #212c40;color:#f4f1ea;font:6
 body>#toast div.bad{border-color:#ff3d71}
 
 /* ---------- Legal: footer links (Title, Modes) and the four pages ---------- */
-#app2 .lg-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 var(--s-5);font-size:var(--t-xs);line-height:1.4;color:var(--txt-2)}
-#app2 .lg-foot nav{display:flex;margin:0 calc(-1*var(--s-3))}
-#app2 .lg-foot a{display:inline-flex;align-items:center;min-height:44px;padding:0 var(--s-3);color:var(--txt-2);text-decoration:underline;text-underline-offset:3px}
+#app2 .lg-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 var(--s-5);--lg-x:var(--s-3);font-size:var(--t-xs);line-height:1.4;color:var(--txt-2)}
+#app2 .lg-foot nav{display:flex;margin:0 calc(-1*var(--lg-x))}
+#app2 .lg-foot a{display:inline-flex;align-items:center;min-height:44px;padding:0 var(--lg-x);color:var(--txt-2);text-decoration:underline;text-underline-offset:3px}
 #app2 .lg-foot a:hover,#app2 .lg-foot a:focus-visible{color:var(--txt-1)}
 #app2 .ti-root .lg-foot{position:absolute;left:calc(var(--s-7) + var(--sa-l));right:calc(var(--s-7) + var(--sa-r));bottom:var(--sa-b)}
 #app2 .lg-wrap{max-width:820px;margin:0 auto;padding:calc(var(--s-4) + var(--sa-t)) calc(var(--s-4) + var(--sa-r)) calc(var(--s-7) + var(--sa-b)) calc(var(--s-4) + var(--sa-l))}
@@ -1421,8 +1421,10 @@ body>#toast div.bad{border-color:#ff3d71}
 #app2 .lg-tab th,#app2 .lg-tab td{padding:var(--s-2) var(--s-3) var(--s-2) 0;border-bottom:1px solid var(--ink-4);vertical-align:top;font-weight:400}
 #app2 .lg-tab thead th{color:var(--txt-2);font-weight:700}
 #app2 .lg-tab tbody th{overflow-wrap:anywhere;min-width:110px}
+@media (max-width:640px),(max-height:520px){#app2 .lg-foot{--lg-x:var(--s-2)}}
+@media (max-width:360px){#app2 .lg-foot{--lg-x:6px}}
 /* narrow: the title block moves up to make room; short landscape: the footer sits beside the start button */
-@media (max-width:900px) and (min-height:521px),(max-width:480px){#app2 .ti-root{padding-bottom:calc(96px + var(--sa-b))}#app2 .ti-root .lg-foot{bottom:calc(var(--s-1) + var(--sa-b))}}
+@media (max-width:1000px) and (min-height:521px),(max-width:480px){#app2 .ti-root{padding-bottom:calc(96px + var(--sa-b))}#app2 .ti-root .lg-foot{bottom:calc(var(--s-1) + var(--sa-b))}}
 @media (max-width:640px){#app2 .ti-root .lg-foot{left:calc(var(--s-5) + var(--sa-l));right:calc(var(--s-5) + var(--sa-r))}}
 @media (max-height:520px) and (min-width:481px){#app2 .ti-root .lg-foot{left:auto;right:calc(var(--s-5) + var(--sa-r));bottom:calc(var(--s-2) + var(--sa-b));width:min-content}}
 
@@ -9558,6 +9560,23 @@ function makeMatchOverlay(lib,fx,kit){
  return{open,close,dock,sb,say,banner,note,replay,ballStart,confetti,card,choose,intro,innBreak,soIntro,end,result,scorecard,moments:momentsPanel};
 }
 
+// Visit counter (GoatCounter, no cookies, nothing stored in the browser). Sends screen names only: never a name, squad, room code or ID.
+// The Privacy page (screens/legal.js) describes exactly this; change both together.
+const TRACK_CODE='aarav-agr';   // the owner's GoatCounter code: CODE.goatcounter.com. Empty = counter off
+const FEEDBACK_URL='https://github.com/Aarav-agr/crease-kings/issues/new?title=Feedback';
+const STAY_MS=5*60*1000;
+const track=(()=>{
+ // live site only; off for browsers that send the Global Privacy Control signal and for test robots
+ if(!TRACK_CODE||location.hostname!=='aarav-agr.github.io'||navigator.globalPrivacyControl||navigator.webdriver)return()=>{};
+ const sent=new Set();let from='';try{from=new URL(document.referrer).origin}catch(e){}
+ return(p,event)=>{
+  if(sent.has(p))return;sent.add(p);
+  new Image().src='https://'+TRACK_CODE+'.goatcounter.com/count?'+new URLSearchParams({p,e:!!event,r:from,s:[screen.width,screen.height,devicePixelRatio].join(),rnd:Math.random().toString(36).slice(2)})}})();
+// one 'stay-5-min' event after 5 minutes with the game on screen (a hidden tab does not count; a reload starts again)
+function trackStay(){
+ let on=0,last=Date.now();
+ const t=setInterval(()=>{const now=Date.now();if(!document.hidden)on+=Math.min(now-last,10000);last=now;if(on>=STAY_MS){clearInterval(t);track('stay-5-min',true)}},5000)}
+
 // New UI: app shell. Router, 3D stadium backdrop, club theme and the frame around every screen.
 // Screens are components registered by name (screens/title.js, screens/modes.js; later tasks add the rest).
 // A screen's data-test id is its route name. Options: world (live stadium behind it), nav (rail and bottom bar), bare (screen draws its own frame).
@@ -9574,7 +9593,7 @@ function makeShell(lib,fx,kit){
  function nav(screen,params){
   const name=OLD_PAGE[screen]||screen;
   if(!NAMES.includes(name)){console.warn('nav: unknown screen',screen);return}
-  route={screen:name,params:params||{}};S.page=name;
+  route={screen:name,params:params||{}};S.page=name;if(name!=='title')track('/'+name);
   subs.forEach(f=>f(route))}
  const register=(name,C,o)=>screens.set(name,{C,o:o||{}});
  const useRoute=()=>{
@@ -9684,7 +9703,7 @@ function makeLegalFoot(lib,sh){
  return function LegalFoot({from}){
   return html`<footer class="lg-foot" data-test="legal-foot"><p>Fan-made game. Not affiliated with or endorsed by the BCCI, the IPL, any team or any player.</p>
    <nav aria-label="Legal" onClick=${stop} onKeyDown=${stop}>${LEGAL_DOCS.map(([id,label])=>html`<a key=${id} href=${'#'+id} data-test=${'foot-'+id}
-    onClick=${e=>{if(e.ctrlKey||e.metaKey||e.shiftKey)return;e.preventDefault();sh.nav('legal',{doc:id,from})}}>${label}</a>`)}</nav></footer>`}}
+    onClick=${e=>{if(e.ctrlKey||e.metaKey||e.shiftKey)return;e.preventDefault();sh.nav('legal',{doc:id,from})}}>${label}</a>`)}<a href=${FEEDBACK_URL} target="_blank" rel="noopener noreferrer" data-test="foot-feedback">Feedback</a></nav></footer>`}}
 
 function makeLegalScreen(lib,fx,kit,sh){
  const {html,useState,useEffect}=lib;
@@ -9711,12 +9730,19 @@ function makeLegalScreen(lib,fx,kit,sh){
 
  const DOC={
   privacy:()=>html`<h1>Privacy Policy</h1>
-   <p class="lg-lead">Crease Kings has no accounts, no analytics, no tracking and no cookies. Your game is saved in your own browser. Online rooms send your chosen name and your game choices to the other players.</p>
+   <p class="lg-lead">Crease Kings has no accounts, no cookies and no advertising trackers. Your game is saved in your own browser. ${TRACK_CODE?'We count visits with a tool that does not identify you.':'We do not count or track visits.'} Online rooms send your chosen name and your game choices to the other players.</p>
    <h2>Who runs the game</h2>
    <p>Crease Kings is a free, fan-made game. The GitHub user Aarav-agr runs it. "We" and "us" in these pages mean that person. Contact: <${Contact}/>.</p>
    <h2>What stays on your device</h2>
    <p>The game saves your squads, seasons, settings and room name in the local storage of your browser. We have no server and no database, so we cannot see this data. The Cookies page lists every item.</p>
    <p>If you allow motion access on a phone, the tilt of the phone moves the menu background. The game does not save or send the tilt.</p>
+   ${TRACK_CODE?html`<h2>How we count visits</h2>
+   <p>We use GoatCounter to see how many people play and which screens they open. For each visit, your browser sends:</p>
+   <ul><li>the name of each screen you open, for example "fixtures";</li>
+    <li>one signal if the game is on your screen for 5 minutes;</li>
+    <li>the website that sent you here, and your screen size.</li></ul>
+   <p>GoatCounter also uses your IP address and browser details to count you once, and to find your country, browser and system. It keeps the IP address in memory for up to 8 hours and does not save it. We see totals only. We do not send your name, squads, results or room codes to it.</p>
+   <p>To stop this, turn on Global Privacy Control in your browser, or block goatcounter.com. The game still works.</p>`:''}
    <h2>What online rooms share</h2>
    <p>This part applies only if you host or join a room.</p>
    <ul><li>The other players in the room get the name you type, your squad, your match choices and your reactions. Please do not use your full real name.</li>
@@ -9730,19 +9756,20 @@ function makeLegalScreen(lib,fx,kit,sh){
     [html`<${Out} href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub Pages<//>`,'Hosts the game (aarav-agr.github.io).','Every visit'],
     [html`<${Out} href="https://www.jsdelivr.com/terms/privacy-policy">jsDelivr<//>`,'Delivers the code libraries (cdn.jsdelivr.net).','Every visit'],
     [html`<${Out} href="https://policies.google.com/privacy">Google Fonts<//>`,'Delivers the fonts (fonts.googleapis.com, fonts.gstatic.com).','Every visit'],
+    ...(TRACK_CODE?[[html`<${Out} href="https://www.goatcounter.com/help/privacy">GoatCounter<//>`,'Counts visits (goatcounter.com). Its servers are in Finland and Germany.','Every visit']]:[]),
     [html`<${Out} href="https://peerjs.com/">PeerJS<//>`,'Introduces the browsers in a room to each other (0.peerjs.com). It gets the room code and a connection ID. If a direct connection is not possible, its relay servers pass on the encrypted messages (eu-0.turn.peerjs.com, us-0.turn.peerjs.com).','Online rooms only'],
     [html`<${Out} href="https://policies.google.com/privacy">Google STUN<//>`,'Tells your browser its public address, so that browsers can connect (stun.l.google.com).','Online rooms only']]}/>
    <h2>What we do not do</h2>
    <p>We do not ask for your email address, phone number, payment details or precise location. We do not sell data. We do not show targeted adverts. The boards around the ground show a fixed name, and they do not track you.</p>
    <h2>Your choices and rights</h2>
-   <ul><li>You can play Manager mode without a room. Then no name or game data leaves your device.</li>
+   <ul><li>You can play Manager mode without a room. Then your name, squads and results do not leave your device.</li>
     <li>You can delete everything the game saved. The Cookies page tells you how.</li>
     <li>A host can have your room name in a saved tournament. Ask the host to delete it. We cannot reach that device.</li>
     <li>The law where you live can give you the right to see, correct or delete personal data, or to complain to a data protection authority. Contact us with any request and we will help with what we control.</li></ul>
    <h2>Children</h2>
    <p>The game does not ask for your age. If you are under 18, ask a parent or guardian before you use online rooms, and use a nickname. A parent can contact us with any question.</p>
    <h2>Contact and changes</h2>
-   <p>Open an issue at <${Contact}/>. Issues are public and GitHub runs that site, so do not write private details there. If we change this policy, we change the date on this page.</p>`,
+   <p>Open an issue at <${Contact}/>. Issues are public and GitHub runs that site, so do not write private details there. The Feedback link opens the same site and needs a GitHub account. If we change this policy, we change the date on this page.</p>`,
 
   terms:()=>html`<h1>Terms of Use</h1>
    <p class="lg-lead">By playing Crease Kings you agree to these terms. If you do not agree, please do not use the game.</p>
@@ -9765,16 +9792,16 @@ function makeLegalScreen(lib,fx,kit,sh){
    <p>The laws of India apply to these terms. Mandatory consumer rights in your own country still apply. If we change the terms, we change the date on this page. If you keep playing after that, you accept the new terms. Contact: <${Contact}/>.</p>`,
 
   cookies:()=>html`<h1>Cookie Notice</h1>
-   <p class="lg-lead">Crease Kings does not set cookies and does not track you. It saves your game in local storage, which is a small store inside your own browser.</p>
+   <p class="lg-lead">Crease Kings does not set cookies. It saves your game in local storage, which is a small store inside your own browser.</p>
    <h2>Why there is no cookie pop-up</h2>
-   <p>The game has no advertising cookies and no analytics cookies, so there is nothing to accept or refuse. The items below only make the game and its rooms work.</p>
+   <p>The game has no advertising cookies and no analytics cookies. ${TRACK_CODE?'Our visit counter, GoatCounter, stores nothing in your browser. The Privacy page explains it.':'There is nothing to accept or refuse.'} The items below only make the game and its rooms work.</p>
    <h2>What the game saves on your device</h2>
    <${Table} head=${['Item','What it is for']} rows=${KEYS}/>
    <p>An item stays until the game replaces it or removes it, or until you delete it. Some items have names or IDs that you share when you join a room. The Privacy page explains this.</p>
    <h2>How to delete it</h2>
    <p>Open the site settings of your browser and delete the data for aarav-agr.github.io. This deletes your season, squads and settings for good. You can also block site storage. The game then still opens, but it does not remember anything.</p>
    <h2>Outside services</h2>
-   <p>The game loads files from GitHub Pages, jsDelivr and Google Fonts, and rooms use PeerJS. In our check on ${UPDATED}, none of them set a cookie through the game. Their own websites can use cookies when you visit them.</p>`,
+   <p>The game loads files from GitHub Pages, jsDelivr and Google Fonts. ${TRACK_CODE?'It sends visit counts to GoatCounter. ':''}Rooms use PeerJS. In our check on ${UPDATED}, none of them set a cookie through the game. Their own websites can use cookies when you visit them.</p>`,
 
   disclaimer:()=>html`<h1>Disclaimer</h1>
    <p class="lg-lead">Crease Kings is an unofficial, fan-made game. It is not affiliated with, endorsed by, sponsored by or approved by the Board of Control for Cricket in India (BCCI), the Indian Premier League (IPL), the International Cricket Council (ICC), any cricket board, any team or franchise, any ground, or any player.</p>
@@ -13196,6 +13223,7 @@ function mountNewUI(rootEl){
   sh.register('legal',makeLegalScreen(lib,fx,kit,sh),{});
   sh.register('kit',kit.Gallery,{bare:true});
   window.__ui2={clubTheme,applyTheme,assignLeagueThemes,CLUB_PALETTE,fx,kit,shell:sh,BUS};   // test hook
+  track('/');trackStay();
   if(KIT)sh.nav('kit');else if(legalHash())sh.nav('legal',{doc:legalHash()});
   lib.render(lib.html`<${sh.App}/>`,rootEl);
 }
