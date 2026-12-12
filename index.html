@@ -1399,6 +1399,33 @@ body>#toast{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top));bo
 body>#toast div{background:#101722;border:1px solid #212c40;color:#f4f1ea;font:600 14px/1.3 'Inter Tight',system-ui,sans-serif;padding:10px 18px;border-radius:12px;max-width:min(90vw,420px);text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.5)}
 body>#toast div.bad{border-color:#ff3d71}
 
+/* ---------- Legal: footer links (Title, Modes) and the four pages ---------- */
+#app2 .lg-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 var(--s-5);font-size:var(--t-xs);line-height:1.4;color:var(--txt-2)}
+#app2 .lg-foot nav{display:flex;margin:0 calc(-1*var(--s-3))}
+#app2 .lg-foot a{display:inline-flex;align-items:center;min-height:44px;padding:0 var(--s-3);color:var(--txt-2);text-decoration:underline;text-underline-offset:3px}
+#app2 .lg-foot a:hover,#app2 .lg-foot a:focus-visible{color:var(--txt-1)}
+#app2 .ti-root .lg-foot{position:absolute;left:calc(var(--s-7) + var(--sa-l));right:calc(var(--s-7) + var(--sa-r));bottom:var(--sa-b)}
+#app2 .lg-wrap{max-width:820px;margin:0 auto;padding:calc(var(--s-4) + var(--sa-t)) calc(var(--s-4) + var(--sa-r)) calc(var(--s-7) + var(--sa-b)) calc(var(--s-4) + var(--sa-l))}
+#app2 .lg-bar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-3) var(--s-4);margin-bottom:var(--s-5)}
+#app2 .lg-docs{display:flex;flex-wrap:wrap;gap:var(--s-2)}
+#app2 .lg-doc{font-size:var(--t-m);line-height:1.6;color:var(--txt-1);overflow-wrap:break-word}
+#app2 .lg-doc h1{font-size:clamp(32px,4.4vw,var(--t-xxl));margin-bottom:var(--s-3)}
+#app2 .lg-doc h2{font-size:var(--t-l);margin:var(--s-5) 0 var(--s-2)}
+#app2 .lg-doc p,#app2 .lg-doc li{margin:0 0 var(--s-2)}
+#app2 .lg-doc ul{margin:0;padding-left:var(--s-5)}
+#app2 .lg-doc a{color:var(--acc);overflow-wrap:anywhere}
+#app2 .lg-lead{color:var(--txt-2)}
+#app2 .lg-date{margin-top:var(--s-5)!important;font-size:var(--t-s);color:var(--txt-2)}
+#app2 .lg-tab{overflow-x:auto;margin:var(--s-3) 0}
+#app2 .lg-tab table{width:100%;border-collapse:collapse;font-size:var(--t-s);text-align:left}
+#app2 .lg-tab th,#app2 .lg-tab td{padding:var(--s-2) var(--s-3) var(--s-2) 0;border-bottom:1px solid var(--ink-4);vertical-align:top;font-weight:400}
+#app2 .lg-tab thead th{color:var(--txt-2);font-weight:700}
+#app2 .lg-tab tbody th{overflow-wrap:anywhere;min-width:110px}
+/* narrow: the title block moves up to make room; short landscape: the footer sits beside the start button */
+@media (max-width:900px) and (min-height:521px),(max-width:480px){#app2 .ti-root{padding-bottom:calc(96px + var(--sa-b))}#app2 .ti-root .lg-foot{bottom:calc(var(--s-1) + var(--sa-b))}}
+@media (max-width:640px){#app2 .ti-root .lg-foot{left:calc(var(--s-5) + var(--sa-l));right:calc(var(--s-5) + var(--sa-r))}}
+@media (max-height:520px) and (min-width:481px){#app2 .ti-root .lg-foot{left:auto;right:calc(var(--s-5) + var(--sa-r));bottom:calc(var(--s-2) + var(--sa-b));width:min-content}}
+
 /* New UI: Squad and Pick XI screens. Scoped under #app2. Spacing, type, colour and motion all come from tokens.css.
    Classes: x-* are shared player parts and the Squad screen; xi-* belong to the Pick XI screen. Motion: transform and opacity only. */
 
@@ -9538,7 +9565,7 @@ function makeShell(lib,fx,kit){
  const {html,useState,useEffect,useLayoutEffect}=lib;
  const {Screen,NavRail,BottomBar,Button,Card}=kit;
  const root=document.getElementById('app2'),world=document.getElementById('world'),glEl=document.getElementById('gl');
- const NAMES=['title','modes','hub','lobby','room','squad','xi','fixtures','table','stats','centre','rules','settings','kit','setup','mgr-live','mgr-office','mgr-board','mgr-squad','mgr-training','mgr-transfers','mgr-finance','mgr-calendar','mgr-tactics','mgr-prematch','mgr-online','mgr-duel'];
+ const NAMES=['title','modes','hub','lobby','room','squad','xi','fixtures','table','stats','centre','rules','settings','kit','setup','mgr-live','mgr-office','mgr-board','mgr-squad','mgr-training','mgr-transfers','mgr-finance','mgr-calendar','mgr-tactics','mgr-prematch','mgr-online','mgr-duel','legal'];
  const OLD_PAGE={home:'hub',career:'hub',friends:'lobby'};   // page names the game model still emits through BUS 'go'
  const NAV=[{id:'hub',label:'Club',icon:'home'},{id:'squad',label:'Squad',icon:'squad'},{id:'fixtures',label:'Fixtures',icon:'fixtures'},{id:'table',label:'Table',icon:'table'},{id:'stats',label:'Stats',icon:'stats'}];
  const screens=new Map();
@@ -9643,11 +9670,137 @@ function makeShell(lib,fx,kit){
  for(const n of NAMES)register(n,Unbuilt,{nav:NAV_IDS.includes(n)});
  return{App,nav,register,useStore,leagueThemes,savedCareer,savedRoom,setClub,setOverlay,unlockAudio,audio:()=>ac,route:()=>route}}
 
+// New UI: legal pages (Privacy, Terms, Cookies, Disclaimer) and the small footer that links them from Title and Modes.
+// The text must match what the game does. Change it when a localStorage key, a CDN, a font or the room server changes
+// (tests/e2e/uinew_legal.mjs fails when a 'cric...' key or an outside host is missing here).
+// Direct links work: index.html#privacy, #terms, #cookies, #disclaimer (main.js).
+const LEGAL_DOCS=[['privacy','Privacy'],['terms','Terms'],['cookies','Cookies'],['disclaimer','Disclaimer']];
+const legalHash=()=>{const id=location.hash.slice(1);return LEGAL_DOCS.some(d=>d[0]===id)?id:''};
+
+function makeLegalFoot(lib,sh){
+ const {html}=lib;
+ // the Title starts the game on any tap or on Enter: the links keep both to themselves
+ const stop=e=>e.stopPropagation();
+ return function LegalFoot({from}){
+  return html`<footer class="lg-foot" data-test="legal-foot"><p>Fan-made game. Not affiliated with or endorsed by the BCCI, the IPL, any team or any player.</p>
+   <nav aria-label="Legal" onClick=${stop} onKeyDown=${stop}>${LEGAL_DOCS.map(([id,label])=>html`<a key=${id} href=${'#'+id} data-test=${'foot-'+id}
+    onClick=${e=>{if(e.ctrlKey||e.metaKey||e.shiftKey)return;e.preventDefault();sh.nav('legal',{doc:id,from})}}>${label}</a>`)}</nav></footer>`}}
+
+function makeLegalScreen(lib,fx,kit,sh){
+ const {html,useState,useEffect}=lib;
+ const {Button,Chip}=kit;
+ const UPDATED='12 December 2026';
+ const Out=({href,children})=>html`<a href=${href} target="_blank" rel="noopener noreferrer">${children}</a>`;
+ const Contact=()=>html`<${Out} href="https://github.com/Aarav-agr/crease-kings/issues">github.com/Aarav-agr/crease-kings/issues<//>`;
+ const Table=({head,rows})=>html`<div class="lg-tab"><table><thead><tr>${head.map(h=>html`<th scope="col">${h}</th>`)}</tr></thead>
+  <tbody>${rows.map(r=>html`<tr>${r.map((c,i)=>i?html`<td>${c}</td>`:html`<th scope="row">${c}</th>`)}</tr>`)}</tbody></table></div>`;
+
+ const KEYS=[
+  ['cricProfile1','A random ID for this browser and your room name. It gives you your seat back in a room.'],
+  ['cricName3','The name you type for online rooms.'],
+  ['cricLastRoom1','The code of your last room, your role and the time. A host also keeps the random IDs of the guests.'],
+  ['cricRoomMgr1','The online match in progress, so that a reload does not lose it.'],
+  ['cricRoomTour1','Host only: the saved room tournament, with the squads and the room names of the captains.'],
+  ['cricRoomSquad1, cricRoomXI1','Your room squad and your playing XI.'],
+  ['cricTour3, cricSoloXI1','Your season or tournament, and your playing XI.'],
+  ['cricTeams2, cricMyTeam3, cricBudget3','Your squads, your team and the points budget.'],
+  ['cricClubCol1','The jersey colours you picked.'],
+  ['cricSet3','Match length and number of rounds.'],
+  ['cricSeen3','Which messages in the game inbox you have read.'],
+  ['cricQual1, cricReduceMotion1, cricMgrHl3d','Display choices: 3D quality, reduced motion and automatic highlights.']];
+
+ const DOC={
+  privacy:()=>html`<h1>Privacy Policy</h1>
+   <p class="lg-lead">Crease Kings has no accounts, no analytics, no tracking and no cookies. Your game is saved in your own browser. Online rooms send your chosen name and your game choices to the other players.</p>
+   <h2>Who runs the game</h2>
+   <p>Crease Kings is a free, fan-made game. The GitHub user Aarav-agr runs it. "We" and "us" in these pages mean that person. Contact: <${Contact}/>.</p>
+   <h2>What stays on your device</h2>
+   <p>The game saves your squads, seasons, settings and room name in the local storage of your browser. We have no server and no database, so we cannot see this data. The Cookies page lists every item.</p>
+   <p>If you allow motion access on a phone, the tilt of the phone moves the menu background. The game does not save or send the tilt.</p>
+   <h2>What online rooms share</h2>
+   <p>This part applies only if you host or join a room.</p>
+   <ul><li>The other players in the room get the name you type, your squad, your match choices and your reactions. Please do not use your full real name.</li>
+    <li>The host's browser gets the random ID of your browser, so that it can give you your seat back.</li>
+    <li>The host's browser can save the tournament, with the room names of the captains, on the host's device.</li>
+    <li>A room connects the browsers of the host and each guest directly. Because of this, a host with technical skill could see the IP address of a guest, and a guest could see that of the host. An IP address can show your approximate location.</li>
+    <li>The connection between browsers is encrypted. We do not receive or keep room messages.</li></ul>
+   <h2>Other companies that the game uses</h2>
+   <p>Your browser loads the game from the services below. Like any website, they receive your IP address and basic browser details. Each one handles that data under its own policy, and may do so outside your country.</p>
+   <${Table} head=${['Service','Why','When']} rows=${[
+    [html`<${Out} href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub Pages<//>`,'Hosts the game (aarav-agr.github.io).','Every visit'],
+    [html`<${Out} href="https://www.jsdelivr.com/terms/privacy-policy">jsDelivr<//>`,'Delivers the code libraries (cdn.jsdelivr.net).','Every visit'],
+    [html`<${Out} href="https://policies.google.com/privacy">Google Fonts<//>`,'Delivers the fonts (fonts.googleapis.com, fonts.gstatic.com).','Every visit'],
+    [html`<${Out} href="https://peerjs.com/">PeerJS<//>`,'Introduces the browsers in a room to each other (0.peerjs.com). It gets the room code and a connection ID. If a direct connection is not possible, its relay servers pass on the encrypted messages (eu-0.turn.peerjs.com, us-0.turn.peerjs.com).','Online rooms only'],
+    [html`<${Out} href="https://policies.google.com/privacy">Google STUN<//>`,'Tells your browser its public address, so that browsers can connect (stun.l.google.com).','Online rooms only']]}/>
+   <h2>What we do not do</h2>
+   <p>We do not ask for your email address, phone number, payment details or precise location. We do not sell data. We do not show targeted adverts. The boards around the ground show a fixed name, and they do not track you.</p>
+   <h2>Your choices and rights</h2>
+   <ul><li>You can play Manager mode without a room. Then no name or game data leaves your device.</li>
+    <li>You can delete everything the game saved. The Cookies page tells you how.</li>
+    <li>A host can have your room name in a saved tournament. Ask the host to delete it. We cannot reach that device.</li>
+    <li>The law where you live can give you the right to see, correct or delete personal data, or to complain to a data protection authority. Contact us with any request and we will help with what we control.</li></ul>
+   <h2>Children</h2>
+   <p>The game does not ask for your age. If you are under 18, ask a parent or guardian before you use online rooms, and use a nickname. A parent can contact us with any question.</p>
+   <h2>Contact and changes</h2>
+   <p>Open an issue at <${Contact}/>. Issues are public and GitHub runs that site, so do not write private details there. If we change this policy, we change the date on this page.</p>`,
+
+  terms:()=>html`<h1>Terms of Use</h1>
+   <p class="lg-lead">By playing Crease Kings you agree to these terms. If you do not agree, please do not use the game.</p>
+   <h2>The game</h2>
+   <p>Crease Kings is a free cricket simulation for entertainment. It has no purchases, no entry fees, no prizes and no betting. The results are simulated. Do not use them as predictions or for gambling.</p>
+   <p>If you are under 18, you need the permission of a parent or guardian.</p>
+   <h2>Online rooms</h2>
+   <p>You are responsible for the name, the team names and the squads that you send. Do not:</p>
+   <ul><li>use names that are hateful, abusive, sexual or illegal;</li><li>pretend to be another person in order to mislead others;</li><li>disturb, attack or overload the game, its rooms or the services it uses.</li></ul>
+   <p>Rooms are private between players. We do not monitor them and we cannot remove a player from one. Share a room code only with people you trust.</p>
+   <h2>Who owns what</h2>
+   <p>The Crease Kings name, logo, code and artwork belong to the maker of the game, except for the parts below. You may play the game and share links, screenshots and videos of it. Do not sell the game or present it as your own.</p>
+   <ul><li>Names of real players, teams, competitions and grounds belong to their owners. See the Disclaimer page.</li>
+    <li>The game uses three.js, PeerJS and Preact (MIT licence), htm (Apache 2.0 licence), and the fonts Barlow, Inter and Big Shoulders (SIL Open Font License).</li></ul>
+   <h2>No guarantee</h2>
+   <p>The game is provided "as is" and "as available", without warranties of any kind. It can have errors, change or stop at any time. Saved games can be lost, for example when you clear your browser.</p>
+   <h2>Limit of liability</h2>
+   <p>As far as the law allows, we are not liable for loss or damage that comes from using the game, from not being able to use it, from other players, or from the outside services it uses. Nothing in these terms removes a right or a liability that the law does not allow us to remove.</p>
+   <h2>Law, changes and contact</h2>
+   <p>The laws of India apply to these terms. Mandatory consumer rights in your own country still apply. If we change the terms, we change the date on this page. If you keep playing after that, you accept the new terms. Contact: <${Contact}/>.</p>`,
+
+  cookies:()=>html`<h1>Cookie Notice</h1>
+   <p class="lg-lead">Crease Kings does not set cookies and does not track you. It saves your game in local storage, which is a small store inside your own browser.</p>
+   <h2>Why there is no cookie pop-up</h2>
+   <p>The game has no advertising cookies and no analytics cookies, so there is nothing to accept or refuse. The items below only make the game and its rooms work.</p>
+   <h2>What the game saves on your device</h2>
+   <${Table} head=${['Item','What it is for']} rows=${KEYS}/>
+   <p>An item stays until the game replaces it or removes it, or until you delete it. Some items have names or IDs that you share when you join a room. The Privacy page explains this.</p>
+   <h2>How to delete it</h2>
+   <p>Open the site settings of your browser and delete the data for aarav-agr.github.io. This deletes your season, squads and settings for good. You can also block site storage. The game then still opens, but it does not remember anything.</p>
+   <h2>Outside services</h2>
+   <p>The game loads files from GitHub Pages, jsDelivr and Google Fonts, and rooms use PeerJS. In our check on ${UPDATED}, none of them set a cookie through the game. Their own websites can use cookies when you visit them.</p>`,
+
+  disclaimer:()=>html`<h1>Disclaimer</h1>
+   <p class="lg-lead">Crease Kings is an unofficial, fan-made game. It is not affiliated with, endorsed by, sponsored by or approved by the Board of Control for Cricket in India (BCCI), the Indian Premier League (IPL), the International Cricket Council (ICC), any cricket board, any team or franchise, any ground, or any player.</p>
+   <h2>Real names</h2>
+   <p>The game uses the names of real players and grounds, and can mention real teams and competitions, only to identify them. All names and trademarks belong to their owners. Their use does not mean that anyone supports or approves the game.</p>
+   <h2>Ratings and results are not facts</h2>
+   <p>Player ratings, strengths, weaknesses and styles are our own estimates for a game. They are not official statistics. Every match, score, injury, transfer and news item in the game is made up by the simulation. None of them describes a real event or the conduct of a real person.</p>
+   <h2>Boards around the ground</h2>
+   <p>The boards show the name Aarvi Ventures. The maker of the game placed this promotion. No player, team, ground or cricket board has a link with it or endorses it.</p>
+   <h2>Ask for a change or a removal</h2>
+   <p>If you are a player, a rights owner or their representative, and you want a name or other content corrected or removed, open an issue at <${Contact}/>. Tell us what to change and why. We will review every request. Issues are public, so do not write private details there.</p>`};
+
+ return function Legal({params}){
+  const [doc,setDoc]=useState(DOC[params.doc]?params.doc:'privacy');
+  useEffect(()=>{const sc=document.querySelector('#app2 .k-scroll');if(sc)sc.scrollTop=0},[doc]);
+  const back=()=>{if(legalHash())history.replaceState(null,'',location.pathname+location.search);sh.nav(params.from||'title')};
+  return html`<main class="lg-wrap" data-test="page-legal" data-doc=${doc}>
+   <div class="lg-bar"><${Button} kind="ghost" testId="legal-back" onClick=${back}>Back<//>
+    <nav class="lg-docs" aria-label="Legal pages">${LEGAL_DOCS.map(([id,label])=>html`<${Chip} key=${id} pressed=${doc===id} onClick=${()=>setDoc(id)}>${label}<//>`)}</nav></div>
+   <article class="lg-doc" key=${doc}>${DOC[doc]()}<p class="lg-date">Last updated: ${UPDATED}</p></article></main>`}}
+
 // New UI: title screen. One moment: the live stadium, then the wordmark rises out of the crease line.
 // Tap, click or Enter starts. The same tap unlocks audio and (on iPhone) asks for motion access.
 function makeTitleScreen(lib,fx,kit,sh){
  const {html,useEffect,useRef}=lib;
- const {Button}=kit;
+ const {Button}=kit,Foot=makeLegalFoot(lib,sh);
  return function Title(){
   const mark=useRef(),word=useRef(),box=useRef(),started=useRef(false);
   const start=()=>{
@@ -9683,12 +9836,12 @@ function makeTitleScreen(lib,fx,kit,sh){
     <p class="ti-sub">Take charge of a club. Win the league.</p>
     <div class="ti-act"><${Button} kind="primary" size="l" testId="title-start">Tap to start<//><span class="ti-hint">or press Enter</span></div>
     ${window.CricketGL&&window.CricketGL.supported?null:html`<p class="ti-note">3D highlights need WebGL. The simulator still works.</p>`}
-   </main></div>`}}
+   </main><${Foot} from="title"/></div>`}}
 
 // New UI: mode select. Cards (Manager mode, Multiplayer, Auction locked), plus a Continue card on top when a save exists.
 function makeModesScreen(lib,fx,kit,sh){
  const {html,useState,useEffect,useRef,useMemo}=lib;
- const {Button,Badge,Crest,Icon,Sheet}=kit;
+ const {Button,Badge,Crest,Icon,Sheet}=kit,Foot=makeLegalFoot(lib,sh);
 
  // small stroke glyphs in the kit style (the kit icon set has no arrow or lock yet)
  const Glyph=({name})=>html`<svg class="k-ic" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">${name==='lock'
@@ -9769,7 +9922,7 @@ function makeModesScreen(lib,fx,kit,sh){
     </div>
    </div>
 
-  </main>`}}
+   <${Foot} from="modes"/></main>`}}
 
 // New UI: Career hub (single player). Everything here is read from the career in the game model:
 // the table, form, next fixture, ground and pitch, injuries, news and leaders. Only revealed results are used (no spoilers).
@@ -10620,7 +10773,7 @@ function makeSettingsScreen(lib,fx,kit,sh){
       <button type="button" class="s6-sw" role="switch" aria-checked=${RM.follow?'true':'false'} aria-label="Follow the host in a room" data-test="set-follow" onClick=${follow}><i></i><span>${RM.follow?'On':'Off'}</span></button><//>
     <//>
     <${Card} title="Saved data" testId="set-data">
-     <p class="s6-note">Saved on this device: squads, budget, your tournament and which results you have revealed. Nothing leaves your device.</p>
+     <p class="s6-note">Saved on this device: squads, budget, your tournament and which results you have revealed. Online rooms share your room name, squad and match choices with the other players.</p>
      <div class="s6-acts">
       ${solo?html`<${Button} kind="danger" testId="set-new-career" onClick=${()=>setAsk('career')}>New season<//>`
        :TOUR?html`<${Button} kind="danger" testId="set-reset-tour" onClick=${()=>setAsk('tour')}>Reset tournament<//>`:null}
@@ -13040,9 +13193,10 @@ function mountNewUI(rootEl){
   const md=makeMgrDuelScreens(lib,fx,kit,sh);sh.register('mgr-duel',md.Demo,{});
   const mk=makeMgrMarketScreens(lib,fx,kit,sh);sh.register('mgr-transfers',mk.transfers,{});sh.register('mgr-finance',mk.finance,{});sh.register('mgr-calendar',mk.calendar,{});
   window.__mgrRoutes=new Set(['mgr-transfers','mgr-finance','mgr-calendar','mgr-online','mgr-live','mgr-office','mgr-board','mgr-tactics','mgr-prematch','mgr-squad','mgr-training']);   // Office links toast "Coming next" for routes not in this set
+  sh.register('legal',makeLegalScreen(lib,fx,kit,sh),{});
   sh.register('kit',kit.Gallery,{bare:true});
   window.__ui2={clubTheme,applyTheme,assignLeagueThemes,CLUB_PALETTE,fx,kit,shell:sh,BUS};   // test hook
-  if(KIT)sh.nav('kit');
+  if(KIT)sh.nav('kit');else if(legalHash())sh.nav('legal',{doc:legalHash()});
   lib.render(lib.html`<${sh.App}/>`,rootEl);
 }
 if(UINEW){
