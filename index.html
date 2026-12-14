@@ -9563,7 +9563,7 @@ function makeMatchOverlay(lib,fx,kit){
 // Visit counter (GoatCounter, no cookies, nothing stored in the browser). Sends screen names only: never a name, squad, room code or ID.
 // The Privacy page (screens/legal.js) describes exactly this; change both together.
 const TRACK_CODE='aarav-agr';   // the owner's GoatCounter code: CODE.goatcounter.com. Empty = counter off
-const FEEDBACK_URL='https://github.com/Aarav-agr/crease-kings/issues/new?title=Feedback';
+const FEEDBACK_URL='https://docs.google.com/forms/d/e/1FAIpQLSce1FP_jbarJlvaZgdjXT1qZKHHxasEQPCsbFdrfNAFiCy4mQ/viewform';
 const STAY_MS=5*60*1000;
 const track=(()=>{
  // live site only; off for browsers that send the Global Privacy Control signal and for test robots
@@ -9708,7 +9708,7 @@ function makeLegalFoot(lib,sh){
 function makeLegalScreen(lib,fx,kit,sh){
  const {html,useState,useEffect}=lib;
  const {Button,Chip}=kit;
- const UPDATED='12 December 2026';
+ const UPDATED='14 December 2026';
  const Out=({href,children})=>html`<a href=${href} target="_blank" rel="noopener noreferrer">${children}</a>`;
  const Contact=()=>html`<${Out} href="https://github.com/Aarav-agr/crease-kings/issues">github.com/Aarav-agr/crease-kings/issues<//>`;
  const Table=({head,rows})=>html`<div class="lg-tab"><table><thead><tr>${head.map(h=>html`<th scope="col">${h}</th>`)}</tr></thead>
@@ -9757,6 +9757,7 @@ function makeLegalScreen(lib,fx,kit,sh){
     [html`<${Out} href="https://www.jsdelivr.com/terms/privacy-policy">jsDelivr<//>`,'Delivers the code libraries (cdn.jsdelivr.net).','Every visit'],
     [html`<${Out} href="https://policies.google.com/privacy">Google Fonts<//>`,'Delivers the fonts (fonts.googleapis.com, fonts.gstatic.com).','Every visit'],
     ...(TRACK_CODE?[[html`<${Out} href="https://www.goatcounter.com/help/privacy">GoatCounter<//>`,'Counts visits (goatcounter.com). Its servers are in Finland and Germany.','Every visit']]:[]),
+    [html`<${Out} href="https://policies.google.com/privacy">Google Forms<//>`,'Receives the feedback you write (docs.google.com). Only we can read your answer. The form does not ask for your name or email address. Google can set its own cookies on that page.','Only if you open the Feedback link'],
     [html`<${Out} href="https://peerjs.com/">PeerJS<//>`,'Introduces the browsers in a room to each other (0.peerjs.com). It gets the room code and a connection ID. If a direct connection is not possible, its relay servers pass on the encrypted messages (eu-0.turn.peerjs.com, us-0.turn.peerjs.com).','Online rooms only'],
     [html`<${Out} href="https://policies.google.com/privacy">Google STUN<//>`,'Tells your browser its public address, so that browsers can connect (stun.l.google.com).','Online rooms only']]}/>
    <h2>What we do not do</h2>
@@ -9769,7 +9770,7 @@ function makeLegalScreen(lib,fx,kit,sh){
    <h2>Children</h2>
    <p>The game does not ask for your age. If you are under 18, ask a parent or guardian before you use online rooms, and use a nickname. A parent can contact us with any question.</p>
    <h2>Contact and changes</h2>
-   <p>Open an issue at <${Contact}/>. Issues are public and GitHub runs that site, so do not write private details there. The Feedback link opens the same site and needs a GitHub account. If we change this policy, we change the date on this page.</p>`,
+   <p>Open an issue at <${Contact}/>. Issues are public and GitHub runs that site, so do not write private details there. If we change this policy, we change the date on this page.</p>`,
 
   terms:()=>html`<h1>Terms of Use</h1>
    <p class="lg-lead">By playing Crease Kings you agree to these terms. If you do not agree, please do not use the game.</p>
