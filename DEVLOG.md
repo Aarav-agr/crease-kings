@@ -1,0 +1,72 @@
+# CREASE KINGS: development log
+
+This log tells players what changed in each release. The newest release is first.
+Play the game: https://aarav-agr.github.io/crease-kings/
+
+## 2026-12-30: Deeper matches, many seasons and faster start
+
+**New**
+- **Your choices matter more.** Bowl at the weak area of a batter to win more often. Tired bowlers lose pace and accuracy. Computer captains follow the same rules.
+- **Players have reasons.** Batters choose shots, and bowlers choose balls, from the match situation.
+- **Rain and dew.** You see a forecast before the toss. Rain can shorten a match and set a new target. You can turn rain off.
+- **Daily chase.** There is one 5 over chase for each date, with one try. You can share your result and keep a streak.
+- **Many seasons.** After the final come awards, prize money, contracts, retirements and new young players. Then a new league starts.
+- **Choose the stadium.** Pick a home ground for a new career, or one ground for a room.
+- **Computer clubs in rooms.** The host picks a level for each one: Easy, Normal, Hard or Sullah.
+
+**Better**
+- The first picture shows sooner, and the 3D view opens faster.
+- The page does not freeze when it loads a long saved season.
+- Ball flight and bounce are closer to real cricket.
+- The feet of the players slide less.
+
+**Corrected**
+- Another player could take a seat in a room.
+- The Back button on a phone could delete a career during setup.
+- Some knockout matches showed the two club names the wrong way round.
+- On a phone, the buttons at the end of a manager match were below the screen.
+- A play button could move away before the tap.
+
+**Good to know**
+- Old careers keep their old match rules. New careers use the new rules.
+- For online rooms, all players must reload the page to get the same version.
+
+## 2026-12-26: New players and Silver Falls
+- New 3D players, with new batting, bowling, fielding and umpire moves.
+- New mountain ground with a waterfall: Silver Falls.
+- A guide with short tips for your first match.
+- Truer ball physics.
+
+## 2026-12-23: New look and club money
+- New design for all menu screens.
+- Club money, transfers and training.
+- Theme song and match sounds.
+
+## 2026-12-14: Play match menu
+- Choose Manager, Full match or Highlights when you start a match.
+- Correction for manager mode.
+- The feedback link opens a form.
+
+## 2026-12-12: Legal pages
+- Privacy policy, terms, cookie notice and disclaimer.
+- Visit counter without cookies.
+
+## 2026-12-07: Computer clubs in rooms
+- Computer clubs can join a room.
+- New buttons: Next ball and Play to wicket.
+- Smaller league table for phones.
+
+## 2026-12-02: Online manager matches
+- Two managers can play each other online.
+- You can join again after a page reload.
+- 3D highlights in manager matches.
+
+## 2026-12-01: Manager mode
+- Single player league, scouting and filters for highlights.
+
+## 2026-11-30: New screens
+- Career setup, league table, fixtures, stats and rules.
+
+## 2026-11-28 and 2026-11-29: First releases
+- First public version, with single player career and rooms.
+- Pitch choice, super over, impact player and home grounds with their own boundary sizes.
