@@ -3,6 +3,19 @@
 This log tells players what changed in each release. The newest release is first.
 Play the game: https://aarav-agr.github.io/crease-kings/
 
+## 2026-12-30: A Roman arena, and a steadier phone screen
+
+**New**
+- Roman Arena, a new ground. You play inside a great stone arena with tall arches.
+
+**Better**
+- On a phone, the stadium panel stays in its place when you use it.
+- The next batter that you choose is now kept. Before, the game could send a different batter.
+
+**Good to know**
+- If you play in a room with a friend, reload the page on both sides first. Both players need the same version.
+- The new ground joins the list for all matches. Because of this, the daily chase uses a different order of grounds from 10 January.
+
 ## 2026-12-30: Play the whole game with the phone sideways
 
 **Better**
