@@ -3,6 +3,15 @@
 This log tells players what changed in each release. The newest release is first.
 Play the game: https://aarav-agr.github.io/crease-kings/
 
+## 2026-12-30: Play the whole game with the phone sideways
+
+**Better**
+- Hold the phone sideways from start to end. Every screen fits, and you do not need to scroll. Long lists have pages.
+- The match picture fills the screen. The score is one small bar in the corner, and one button opens the controls. Tap the bar for more numbers.
+- The scorecard, the moments list and the impact player choice use the full screen on a sideways phone.
+- After you scout a batter, the full list closes. A small button lets you change your choice.
+- In your career, you can change the stadium before the toss of any match.
+
 ## 2026-12-30: Goals, trophies and five new grounds
 
 **New**
