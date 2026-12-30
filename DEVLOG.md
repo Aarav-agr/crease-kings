@@ -3,6 +3,22 @@
 This log tells players what changed in each release. The newest release is first.
 Play the game: https://aarav-agr.github.io/crease-kings/
 
+## 2026-12-30: Goals, trophies and five new grounds
+
+**New**
+- The club board gives three goals each season. The club page shows your progress.
+- A trophy room with 25 trophies and your records from all careers on your device.
+- Daily chase: the last seven days in one row. You can play a missed day for practice. A link lets a friend try to beat your score.
+- Five new grounds: Glass Reef under the sea, Red Canyon, Aurora Ridge, Neon Heights and Ember Crater. You can select them, and the game also uses them.
+
+**Better**
+- The match page says if you play for practice, the daily chase or a live match.
+
+**Good to know**
+- Online rooms need the same version on both sides. Reload the page if a room asks for it.
+- We now count how many daily chases and seasons are started and finished. We do not count names or IDs. The privacy page explains it.
+- A career from an earlier version can show other grounds than before.
+
 ## 2026-12-30: Deeper matches, many seasons and faster start
 
 **New**
